@@ -48,10 +48,8 @@
 
 **既知の穴・後続（実装途中／製品ギャップ）**
 
-- Super Chat、sticker、membership は特別扱いしない。`message_type` は読むが、フィルタは種類で落とさない
+- Super Chat、sticker、membership の優先応答は未実装。現状は `textMessageEvent` 以外をフィルタで落とす
 - YouTube の OAuth とプライベートチャットは未対応。デモは API キーで公開ライブチャットを読むだけ
-- コメント NG 語 `NG_WORDS` は空。設定から渡す経路はない
-- 配信をまたぐ記憶カウンタが未完。`viewer_profiles.total_streams_seen` は初回挿入の 1 のまま。`running_gags.use_count_stream` は配信が変わっても戻さない
 - xAI は従来の Chat Completions（`/v1/chat/completions`）のまま
 
 ---
@@ -865,13 +863,14 @@ session-local の `seen_users: set[str]` で初回判定。 初回コメは `com
 ### フィルタ仕様 (Phase 3.1 minimum)
 
 `comments/filter.py` の `CommentFilter` で:
+- `message_type` が `textMessageEvent` 以外 → reject（Super Chat 等の優先応答は後続）
 - `excluded_channel_ids` にマッチ → reject (= 自分とホストの channel ID をここに入れる)
 - 空文字 / 全角空白のみ → reject
 - `max_chars` 超え → reject (default 200 字)
 - `is_safe_display_name` (= 40 字 + URL なし)
-- `is_safe_comment_text` (= 500 字 + NG 語)
+- `is_safe_comment_text` (= 500 字 + `youtube.ng_words` の部分一致)
 
-priority logic / running_gags cooldown は Phase 3.3 で拡張。
+priority logic / Super Chat 優先は Phase 3.3 で拡張。
 
 ### 設定 (`config/settings.example.yaml` の `youtube.*`)
 
@@ -888,6 +887,7 @@ youtube:
   max_queue_size: 5
   max_chars: 200
   excluded_channel_ids: []         # 自分とホスト の channel ID をここに
+  ng_words: []                     # 本文に含まれると除外。例: ["荒らし語"]
   comment_silence_sec: 0.5
   comment_cooldown_sec: 5.0
   comment_filler_enabled: false
@@ -929,7 +929,7 @@ youtube:
 ### 既知の限界
 
 - poll は incremental だが realtime には ~5s の遅延がある (= polling interval 由来、 streaming 機能ではない)
-- Super Chat、sticker、membership は種類では落とさない。`message_type` を読むだけで、フィルタは本文と名前だけを見る
+- Super Chat、sticker、membership は今は `textMessageEvent` 以外として除外するだけ。金額や優先応答は未実装
 - OAuth が必要なシナリオ (private chat / moderate 権限) は未対応 (Phase 3.4+)
 - `pageToken` は起動毎リセット。 再起動すると過去コメは取得しない (= 通常運用では問題なし)
 - `excluded_channel_ids` を入れ忘れると、 自分のテストコメに AI が応答してしまう (= 配信開始前に必ず設定)

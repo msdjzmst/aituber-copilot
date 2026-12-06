@@ -55,3 +55,26 @@ def test_reject_max_chars_exceeded() -> None:
 def test_accept_safe_normal_comment() -> None:
     f = CommentFilter(CommentFilterConfig())
     assert f.accept(_make_comment(text="お疲れ様", name="viewer1")) is True
+
+
+def test_reject_configured_ng_words() -> None:
+    f = CommentFilter(CommentFilterConfig(ng_words=["禁止語", "BADWORD"]))
+    assert f.accept(_make_comment(text="これは禁止語です")) is False
+    assert f.accept(_make_comment(text="say BADWORD please")) is False
+    assert f.accept(_make_comment(text="say badword please")) is False
+    assert f.accept(_make_comment(text="普通のコメント")) is True
+
+
+def test_empty_ng_words_allows_text() -> None:
+    f = CommentFilter(CommentFilterConfig(ng_words=[]))
+    assert f.accept(_make_comment(text="何でも通る")) is True
+
+
+def test_reject_non_text_message_types() -> None:
+    f = CommentFilter(CommentFilterConfig())
+    sticker = _make_comment(text="🎉")
+    sticker.message_type = "stickerEvent"
+    assert f.accept(sticker) is False
+    super_chat = _make_comment(text="投げ銭ありがとう")
+    super_chat.message_type = "superChatEvent"
+    assert f.accept(super_chat) is False
