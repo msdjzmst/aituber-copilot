@@ -191,6 +191,8 @@ class RealtimeSoundDevicePlayer:
         self._stop_event = asyncio.Event()
         self._current_stream = None  # type: ignore[var-annotated]
         self._stream_format: tuple[int, int, str] | None = None
+        self._pcm_pending = b""
+        self._frame_bytes = 2
         self._closed = False
 
     async def start(self) -> None:
@@ -282,23 +284,22 @@ class RealtimeSoundDevicePlayer:
                             )
                         )
                         header_parsed = True
-                        pcm = buffer[data_start:]
-                        buffer = b""
-                        if pcm:
-                            record.chunks += 1
-                            record.bytes_count += len(pcm)
-                            if not await self._safe_write(pcm):
-                                record.stopped = True
-                                break
+                        self._frame_bytes = max(1, (bits // 8) * ch)
+                        self._pcm_pending = b""
+                        if not await self._write_pcm(buffer[data_start:], record):
+                            record.stopped = True
+                            break
                     else:
-                        record.chunks += 1
-                        record.bytes_count += len(chunk)
-                        if not await self._safe_write(chunk):
+                        if not await self._write_pcm(chunk, record):
                             record.stopped = True
                             break
 
                 # End of input. Keep the stream open so the next utterance
                 # can flow in seamlessly. Only tear down on interrupt.
+                # Drop a trailing partial sample. It is not a whole frame.
+                self._pcm_pending = b""
+                if not header_parsed and not (record.stopped or self._stop_event.is_set()):
+                    raise RuntimeError("unplayable audio: expected PCM WAV")
                 if record.stopped or self._stop_event.is_set():
                     self._teardown_stream(abort=True)
                     await self.bus.publish(
@@ -315,6 +316,21 @@ class RealtimeSoundDevicePlayer:
                     AppEvent.make(EventType.PLAYBACK_STOP, self.stream_id, label=label, reason="cancelled")
                 )
                 raise
+
+    async def _write_pcm(self, chunk: bytes, record: PlaybackRecord) -> bool:
+        """Write only whole PCM frames. Keep a short tail for the next chunk."""
+        if not chunk and not self._pcm_pending:
+            return True
+        pending = self._pcm_pending + chunk
+        frame = self._frame_bytes
+        whole = len(pending) - (len(pending) % frame)
+        self._pcm_pending = pending[whole:]
+        if whole == 0:
+            return True
+        block = pending[:whole]
+        record.chunks += 1
+        record.bytes_count += len(block)
+        return await self._safe_write(block)
 
     async def _safe_write(self, chunk: bytes) -> bool:
         """Write a chunk, swallowing the race where ``stop_now`` tore the
@@ -357,6 +373,7 @@ class RealtimeSoundDevicePlayer:
                 stream.close()
         self._current_stream = None
         self._stream_format = None
+        self._pcm_pending = b""
 
     async def stop_now(self, reason: str) -> None:
         self._stop_event.set()
@@ -375,6 +392,14 @@ class RealtimeSoundDevicePlayer:
         # Drain on graceful close so trailing audio finishes playing.
         await asyncio.to_thread(self._teardown_stream, abort=False)
         self._closed = True
+
+
+def is_playable_pcm_wav(buf: bytes) -> bool:
+    """True when *buf* is a PCM WAV the realtime player can open."""
+    try:
+        return _parse_wav_header(buf) is not None
+    except ValueError:
+        return False
 
 
 def _dtype_for_bits(bits: int) -> str:

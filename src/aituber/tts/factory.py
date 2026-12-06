@@ -18,7 +18,7 @@ def build_tts_client(provider: str, voice_config: dict[str, Any]) -> TTSClient:
         return AivisCloudClient(
             model_uuid=voice_config.get("aivis_cloud_model_uuid"),
             base_url=voice_config.get("aivis_cloud_base_url", "https://api.aivis-project.com/v1"),
-            output_format=voice_config.get("aivis_cloud_output_format", "mp3"),
+            output_format=voice_config.get("aivis_cloud_output_format", "wav"),
             stream=bool(voice_config.get("aivis_cloud_stream", True)),
         )
     if provider == "aivis_local":

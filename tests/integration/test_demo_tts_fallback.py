@@ -35,6 +35,22 @@ class _FakeOllama:
             yield d
 
 
+def _pcm_wav() -> bytes:
+    import struct
+
+    pcm = b"\x00\x00"
+    return (
+        b"RIFF"
+        + struct.pack("<I", 36 + len(pcm))
+        + b"WAVEfmt "
+        + struct.pack("<I", 16)
+        + struct.pack("<HHIIHH", 1, 1, 24000, 48000, 2, 16)
+        + b"data"
+        + struct.pack("<I", len(pcm))
+        + pcm
+    )
+
+
 class _SpyClient:
     """TTS client stub for router integration. Records every synth request."""
 
@@ -73,7 +89,7 @@ async def test_run_turn_uses_primary_when_healthy(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.INFO)
-    primary = _SpyClient("primary_engine", chunks=[b"audio_bytes"])
+    primary = _SpyClient("primary_engine", chunks=[_pcm_wav()])
     fb = _SpyClient("backup_engine")
     router = TTSRouter(primary, fallbacks=[fb])
     ollama = _FakeOllama(["こん", "にちは。"])
@@ -99,7 +115,7 @@ async def test_run_turn_falls_back_when_primary_fails(
 ) -> None:
     caplog.set_level(logging.INFO)
     primary = _SpyClient("primary_engine", raise_on_iter=RuntimeError("engine dead"))
-    fb = _SpyClient("backup_engine", chunks=[b"backup_audio"])
+    fb = _SpyClient("backup_engine", chunks=[_pcm_wav()])
     router = TTSRouter(primary, fallbacks=[fb])
     ollama = _FakeOllama(["こん", "にちは。"])
 

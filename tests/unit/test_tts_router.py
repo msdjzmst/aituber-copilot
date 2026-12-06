@@ -35,7 +35,7 @@ class _SpyClient:
         raise_after_chunks: int | None = None,
     ) -> None:
         self.name = name
-        self.chunks = chunks if chunks is not None else [b"data"]
+        self.chunks = chunks if chunks is not None else [_pcm_wav()]
         self.raise_on_iter = raise_on_iter
         self.raise_after_chunks = raise_after_chunks
         self.calls = 0
@@ -124,13 +124,14 @@ async def test_dummy_silence_is_playable_pcm() -> None:
 
 
 async def test_primary_success_no_fallback_called() -> None:
-    primary = _SpyClient("primary", chunks=[b"abc", b"def"])
+    wav = _pcm_wav(b"\x0a\x00\x0b\x00")
+    primary = _SpyClient("primary", chunks=[wav[:24], wav[24:]])
     fb = _SpyClient("fb")
     router = TTSRouter(primary, fallbacks=[fb])
 
     chunks = await _collect(router)
 
-    assert chunks == [b"abc", b"def"]
+    assert b"".join(chunks) == wav
     assert primary.calls == 1
     assert fb.calls == 0
     assert router.last_used_client_name == "primary"
@@ -138,12 +139,13 @@ async def test_primary_success_no_fallback_called() -> None:
 
 async def test_primary_exception_before_yield_falls_back() -> None:
     primary = _SpyClient("primary", raise_on_iter=RuntimeError("boom"))
-    fb = _SpyClient("fb", chunks=[b"ok"])
+    ok = _pcm_wav(b"\x0c\x00")
+    fb = _SpyClient("fb", chunks=[ok])
     router = TTSRouter(primary, fallbacks=[fb])
 
     chunks = await _collect(router)
 
-    assert chunks == [b"ok"]
+    assert chunks == [ok]
     assert primary.calls == 1
     assert fb.calls == 1
     assert router.last_used_client_name == "fb"
@@ -160,24 +162,26 @@ async def test_primary_exception_after_partial_yield_no_duplicate() -> None:
         raise_on_iter=RuntimeError("mid-stream"),
         raise_after_chunks=1,
     )
-    fb = _SpyClient("fb", chunks=[b"fallback_only"])
+    fallback = _pcm_wav(b"\x0d\x00")
+    fb = _SpyClient("fb", chunks=[fallback])
     router = TTSRouter(primary, fallbacks=[fb])
 
     chunks = await _collect(router)
 
-    assert chunks == [b"fallback_only"]
+    assert chunks == [fallback]
     assert b"primary1" not in b"".join(chunks)
     assert router.last_used_client_name == "fb"
 
 
 async def test_primary_zero_bytes_falls_back() -> None:
     primary = _SpyClient("primary", chunks=[])
-    fb = _SpyClient("fb", chunks=[b"real_audio"])
+    real_audio = _pcm_wav(b"\x0e\x00")
+    fb = _SpyClient("fb", chunks=[real_audio])
     router = TTSRouter(primary, fallbacks=[fb])
 
     chunks = await _collect(router)
 
-    assert chunks == [b"real_audio"]
+    assert chunks == [real_audio]
     assert primary.calls == 1
     assert fb.calls == 1
     assert router.last_used_client_name == "fb"
@@ -208,8 +212,8 @@ async def test_all_clients_fail_raises_runtime_error() -> None:
 
 
 async def test_last_used_client_name_updated_across_calls() -> None:
-    primary = _SpyClient("primary", chunks=[b"one"])
-    fb = _SpyClient("fb", chunks=[b"two"])
+    primary = _SpyClient("primary", chunks=[_pcm_wav(b"\x01\x00")])
+    fb = _SpyClient("fb", chunks=[_pcm_wav(b"\x02\x00")])
     router = TTSRouter(primary, fallbacks=[fb])
 
     await _collect(router)

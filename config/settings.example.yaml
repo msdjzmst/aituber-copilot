@@ -46,7 +46,7 @@ tts:
     # Aivis Cloud API: set env AIVIS_CLOUD_API_KEY or AIVIS_API_KEY.
     aivis_cloud_model_uuid: null
     aivis_cloud_base_url: "https://api.aivis-project.com/v1"
-    aivis_cloud_output_format: "mp3"
+    aivis_cloud_output_format: "wav"  # ライブ再生は PCM WAV。 ファイル書き出しの tts_probe は mp3 のままでよい
     aivis_cloud_stream: true
     aivis_local_base_url: "http://127.0.0.1:10101"
     aivis_local_speaker_id: 888753760
