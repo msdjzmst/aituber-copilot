@@ -51,8 +51,6 @@ External API connections are split into adapters. You can swap the conversation 
 
 - Super Chat, sticker, and membership priority replies are unfinished. Non-`textMessageEvent` messages are rejected for now.
 - YouTube OAuth and private chat are not supported. The demo reads public live chat with an API key.
-- xAI still uses legacy Chat Completions (`/v1/chat/completions`).
-
 ---
 
 ## 2. Technical direction
@@ -329,7 +327,7 @@ xai:
 The comments set conversation to Grok, and screen comments to Grok. If you omit `vision.provider`, it follows `local_llm.provider`.
 
 - Live banter depends on the speed of the first word, so the default model does not reason. The same model accepts images, so screen comments use it too.
-- The client calls xAI's OpenAI-compatible chat completions (`/v1/chat/completions`, SSE) as they are, so there is no extra dependency. The implementation is `src/aituber/brain/xai_llm.py`. This is still the legacy Chat Completions API (§1).
+- The client calls xAI's Responses API (`/v1/responses`, SSE). Chat Completions is not used. Implementation: `src/aituber/brain/xai_llm.py`.
 - With `provider: "xai"`, startup skips the Ollama health check. If the key is missing, startup stops.
 
 ## 6.5 Running the demo (Phase 1 check)
