@@ -12,6 +12,17 @@ import aiohttp
 
 log = logging.getLogger(__name__)
 
+PAID_OR_MEMBER_TYPES = frozenset(
+    {
+        "superChatEvent",
+        "superStickerEvent",
+        "newSponsorEvent",
+        "memberMilestoneChatEvent",
+        "membershipGiftingEvent",
+        "giftMembershipReceivedEvent",
+    }
+)
+
 
 @dataclass(slots=True)
 class LiveComment:
@@ -24,7 +35,14 @@ class LiveComment:
     is_owner: bool = False
     is_moderator: bool = False
     is_sponsor: bool = False
+    amount_micros: int | None = None
+    currency: str | None = None
+    amount_display: str | None = None
     raw: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def is_paid_or_member_event(self) -> bool:
+        return self.message_type in PAID_OR_MEMBER_TYPES
 
 
 class LiveChatEnded(Exception):
@@ -182,9 +200,25 @@ def _first_error_reason(data: dict[str, Any]) -> str:
     return ""
 
 
+def _parse_money_fields(snippet: dict[str, Any]) -> tuple[int | None, str | None, str | None]:
+    details = snippet.get("superChatDetails") or snippet.get("superStickerDetails") or {}
+    if not isinstance(details, dict) or not details:
+        return None, None, None
+    amount_raw = details.get("amountMicros")
+    amount_micros = int(amount_raw) if amount_raw is not None else None
+    currency = details.get("currency")
+    amount_display = details.get("amountDisplayString")
+    return (
+        amount_micros,
+        str(currency) if currency else None,
+        str(amount_display) if amount_display else None,
+    )
+
+
 def _parse_live_comment(item: dict[str, Any]) -> LiveComment:
     snippet = item.get("snippet", {}) or {}
     author = item.get("authorDetails", {}) or {}
+    amount_micros, currency, amount_display = _parse_money_fields(snippet)
     return LiveComment(
         message_id=str(item.get("id", "")),
         author_channel_id=str(author.get("channelId", "")),
@@ -195,6 +229,9 @@ def _parse_live_comment(item: dict[str, Any]) -> LiveComment:
         is_owner=bool(author.get("isChatOwner", False)),
         is_moderator=bool(author.get("isChatModerator", False)),
         is_sponsor=bool(author.get("isChatSponsor", False)),
+        amount_micros=amount_micros,
+        currency=currency,
+        amount_display=amount_display,
         raw=item,
     )
 

@@ -48,7 +48,6 @@
 
 **既知の穴・後続（実装途中／製品ギャップ）**
 
-- Super Chat、sticker、membership の優先応答は未実装。現状は `textMessageEvent` 以外をフィルタで落とす
 - YouTube の OAuth とプライベートチャットは未対応。デモは API キーで公開ライブチャットを読むだけ
 ---
 

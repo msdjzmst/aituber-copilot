@@ -76,6 +76,12 @@ DEFAULT_COMMENT_PROMPT_RETURNING = (
     "「{comment_text}」\n"
     "自然に 1〜2 文 (合計 30〜60 文字) で応答してください。 名前は呼ばなくて OK。"
 )
+DEFAULT_COMMENT_PROMPT_PAID = (
+    "視聴者の {viewer_name} さんから {event_label} です"
+    "{amount_clause}。\n"
+    "メッセージ: 「{comment_text}」\n"
+    "名前を呼んで感謝を伝え、 1〜2 文 (合計 30〜60 文字) で返答してください。"
+)
 
 
 async def _check_ollama(base_url: str, model: str) -> None:
@@ -350,28 +356,47 @@ async def _fire_comment_reply(
     filler_min_latency_ms: int,
     comment_prompt_first_seen: str,
     comment_prompt_returning: str,
+    comment_prompt_paid: str,
     last_comment_at: list[float],
 ) -> None:
-    """Phase 3.1: stream a YouTube comment reply through run_turn.
+    """Stream a YouTube comment / Super Chat reply through run_turn.
 
-    Mirror of ``_fire_vision_comment`` but text-only and emotion-on. The prompt
-    template alternates by ``is_first_seen``: the first time a viewer comments
-    in this session, the AI is told to greet them by name; subsequent comments
-    from the same channel get a more compact prompt without name-calling.
-
-    ``last_comment_at[0]`` is updated on success so ``comment_dispatcher`` can
-    enforce a cooldown between consecutive auto-replies.
+    Paid and membership events use ``comment_prompt_paid``. Otherwise the
+    prompt alternates by ``is_first_seen``. ``last_comment_at[0]`` updates on
+    success so ``comment_dispatcher`` can enforce cooldown.
     """
-    template = comment_prompt_first_seen if is_first_seen else comment_prompt_returning
-    prompt = template.format(
-        viewer_name=comment.author_display_name,
-        comment_text=comment.display_message,
-    )
+    if comment.is_paid_or_member_event:
+        event_label = {
+            "superChatEvent": "スーパーチャット",
+            "superStickerEvent": "スーパーステッカー",
+            "newSponsorEvent": "メンバー加入",
+            "memberMilestoneChatEvent": "メンバー継続",
+            "membershipGiftingEvent": "メンバーシップギフト",
+            "giftMembershipReceivedEvent": "ギフトメンバー受取",
+        }.get(comment.message_type, comment.message_type)
+        amount_clause = (
+            f"（金額 {comment.amount_display}）" if comment.amount_display else ""
+        )
+        prompt = comment_prompt_paid.format(
+            viewer_name=comment.author_display_name,
+            comment_text=comment.display_message or "（メッセージなし）",
+            event_label=event_label,
+            amount_clause=amount_clause,
+            amount_display=comment.amount_display or "",
+        )
+    else:
+        template = comment_prompt_first_seen if is_first_seen else comment_prompt_returning
+        prompt = template.format(
+            viewer_name=comment.author_display_name,
+            comment_text=comment.display_message,
+        )
     log.info(
-        "[COMMENT] reply start: from=%s first_seen=%s text=%r",
+        "[COMMENT] reply start: from=%s first_seen=%s paid=%s type=%s text=%r",
         comment.author_display_name,
         is_first_seen,
-        comment.display_message[:40],
+        comment.is_paid_or_member_event,
+        comment.message_type,
+        (comment.display_message or comment.amount_display or "")[:40],
     )
     try:
         await run_turn(
@@ -1112,6 +1137,7 @@ async def _main_loop(
     comment_filler_enabled: bool = False,
     comment_prompt_first_seen: str = DEFAULT_COMMENT_PROMPT_FIRST_SEEN,
     comment_prompt_returning: str = DEFAULT_COMMENT_PROMPT_RETURNING,
+    comment_prompt_paid: str = DEFAULT_COMMENT_PROMPT_PAID,
 ) -> None:
     interrupt_event = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -1164,6 +1190,7 @@ async def _main_loop(
         "filler_min_latency_ms": filler_min_latency_ms,
         "comment_prompt_first_seen": comment_prompt_first_seen,
         "comment_prompt_returning": comment_prompt_returning,
+        "comment_prompt_paid": comment_prompt_paid,
         "last_comment_at": last_comment_at,
     }
 
@@ -1755,6 +1782,13 @@ async def _run(args: argparse.Namespace) -> int:
             default=DEFAULT_COMMENT_PROMPT_RETURNING,
         )
     )
+    comment_prompt_paid = str(
+        config.get(
+            "youtube",
+            "comment_prompt_paid",
+            default=DEFAULT_COMMENT_PROMPT_PAID,
+        )
+    )
     if youtube_enabled:
         api_key = credential_from_env(
             str(config.get("youtube", "api_key", default="") or ""),
@@ -1888,6 +1922,7 @@ async def _run(args: argparse.Namespace) -> int:
             comment_filler_enabled=comment_filler_enabled,
             comment_prompt_first_seen=comment_prompt_first_seen,
             comment_prompt_returning=comment_prompt_returning,
+            comment_prompt_paid=comment_prompt_paid,
         )
     finally:
         await player.close()

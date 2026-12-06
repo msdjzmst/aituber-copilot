@@ -70,11 +70,20 @@ def test_empty_ng_words_allows_text() -> None:
     assert f.accept(_make_comment(text="何でも通る")) is True
 
 
-def test_reject_non_text_message_types() -> None:
+def test_reject_unknown_message_types() -> None:
     f = CommentFilter(CommentFilterConfig())
-    sticker = _make_comment(text="🎉")
-    sticker.message_type = "stickerEvent"
-    assert f.accept(sticker) is False
-    super_chat = _make_comment(text="投げ銭ありがとう")
+    poll = _make_comment(text="vote now")
+    poll.message_type = "pollEvent"
+    assert f.accept(poll) is False
+
+
+def test_accept_super_chat_and_empty_sticker() -> None:
+    f = CommentFilter(CommentFilterConfig())
+    super_chat = _make_comment(text="応援してます")
     super_chat.message_type = "superChatEvent"
-    assert f.accept(super_chat) is False
+    super_chat.amount_display = "¥500"
+    assert f.accept(super_chat) is True
+    sticker = _make_comment(text="")
+    sticker.message_type = "superStickerEvent"
+    sticker.amount_display = "¥100"
+    assert f.accept(sticker) is True

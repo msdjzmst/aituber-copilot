@@ -129,6 +129,10 @@ youtube:
     視聴者からのコメント:
     「{comment_text}」
     自然に 1〜2 文 (合計 30〜60 文字) で応答してください。 名前は呼ばなくて OK。
+  comment_prompt_paid: |
+    視聴者の {viewer_name} さんから {event_label} です{amount_clause}。
+    メッセージ: 「{comment_text}」
+    名前を呼んで感謝を伝え、 1〜2 文 (合計 30〜60 文字) で返答してください。
 
 screen:
   # Phase 2.5: 画面キャプチャ on/off. mss + Pillow が core deps なので vision で使える.
