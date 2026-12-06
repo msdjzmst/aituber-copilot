@@ -35,7 +35,11 @@ class CommentQueue:
                     dropped.display_message[:30],
                     dropped.author_display_name,
                 )
-            self._dq.append(comment)
+            # Paid / membership events jump the FIFO so the host hears them first.
+            if comment.is_paid_or_member_event:
+                self._dq.appendleft(comment)
+            else:
+                self._dq.append(comment)
 
     async def pop_with_user_state(self) -> tuple[LiveComment, bool] | None:
         """Return (comment, is_first_seen) or None if empty.

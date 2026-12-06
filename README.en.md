@@ -49,7 +49,6 @@ External API connections are split into adapters. You can swap the conversation 
 
 **Known gaps (in progress or product holes)**
 
-- Super Chat, sticker, and membership priority replies are unfinished. Non-`textMessageEvent` messages are rejected for now.
 - YouTube OAuth and private chat are not supported. The demo reads public live chat with an API key.
 ---
 
