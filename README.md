@@ -1,9 +1,9 @@
+**Language / 言語:** [日本語](README.md) | [English](README.en.md)
+
 # AItuber Copilot MVP
 
 配信者が操作する **AItuber副操縦士** の MVP スケルトンです。
 デモでは YouTube Live コメントのポーリング、Ollama または xAI の会話、Aivis/VOICEVOX 系 TTS、sounddevice 再生、VTube Studio、Silero VAD、フィラーを動かせます。Gemini Live の本番接続はスタブです。記憶 DB と天丼のコードはありますが、デモの本線では書き込みません。
-
-> **English summary** — An open-source co-host for live streaming: an AI VTuber that talks with the streamer in real time on YouTube Live. It listens to the host's mic (VAD), reads live chat, glances at the screen, speaks through local Japanese TTS (AivisSpeech / VOICEVOX), and drives a Live2D avatar in VTube Studio. Fillers hide LLM latency, and a SQLite memory keeps viewers and running gags across streams. The conversation engine is pluggable: a local model via Ollama, or **Grok via the xAI API** (`local_llm.provider: xai`, see §6.4). Python 3.11+, asyncio. MIT licensed.
 
 外部API接続部分はAdapterとして分離しており、会話エンジン・TTS・アバターを設定で差し替えられます。
 
@@ -394,13 +394,13 @@ stdin → OllamaClient.stream_response (think=false で即時)
 
 ### 既知の制限事項
 
-これらは Phase 1 の意図的なスコープ外。Phase 2 以降で対処する。
+Phase 1 当時のスコープ外です。配線済みの項目は、各バレットが指す節を見てください。
 
 - **画像認識**: `qwen3.5:4b` の vision capability を Phase 2.5 で配線済 (画面キャプチャ → vision LLM → コメント発話)。 詳細は 6.11 参照
 - **マイク入力 / VAD / ホスト発話の割り込み**: Phase 2.4 で配線済 (silero-vad + barge-in + idle filler)。 詳細は 6.10 参照
 - **VTube Studio 連携**: BlackHole 経由のリップシンク + plugin API は Phase 1.5
 - **記憶 DB**: スキーマは存在するが demo フローでは書き込まない (Phase 3)
-- **フィラー**: ライブラリと SpeechScheduler は存在するが demo パイプラインからは呼ばない
+- **フィラー**: `SpeechScheduler` は demo から呼ばない。再生は `FillerPolicy` と事前合成した bytes（§6.9）
 - **Qwen3.5:4b の自己同定**: ハルシネーション気味で「自己紹介して」だと Gemma を自称することがある。配信ではキャラ設定の system prompt で上書きする前提
 - **初回 Ollama warmup**: モデルの cold load 時に 3–15 秒かかる (2 回目以降は < 1 秒)。配信開始前のセットアップで吸収する想定
 
@@ -612,7 +612,7 @@ filler:
 - TTS 全死亡時は WARN ログだけで filler は静かに無効化、 demo 本体は起動継続
 - フィラー再生中も **LLM stream は背景で受信し続ける** (drain_task) ので filler 完了直後に本応答 first chunk が出せる
 - フィラー音声は本応答と同じ TTS / voice。 differentiation したいなら Phase 4+ で別 voice 経路追加
-- 沈黙時 idle filler (配信者が黙ったら AI が話し出す) は Phase 2.4 (Silero VAD) で同じ FillerPolicy を流用して実装予定
+- 沈黙時の idle filler（配信者が黙ったら AI が話す）は Phase 2.4 で同じ `FillerPolicy` を使って実装済み（§6.10）
 
 ### graceful degradation
 
