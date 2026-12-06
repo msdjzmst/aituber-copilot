@@ -262,6 +262,7 @@ async def _fire_idle_filler(
             yield b
 
     try:
+        player.reset()
         await player.play_stream(gen(), label=f"idle_filler:{decision.clip.id}")
     except asyncio.CancelledError:
         raise
@@ -834,6 +835,10 @@ async def run_turn(
     the LLM continues to drain into a queue, so the answer's first chunk is
     not delayed by the filler's own playback time.
     """
+    # One reset per utterance, after the previous stop has finished.
+    # play_stream must not clear the sticky flag, or the interrupted
+    # utterance's later chunks would resume.
+    player.reset()
 
     text_q: asyncio.Queue[str | None] = asyncio.Queue()
     audio_q: asyncio.Queue[list[bytes] | None] = asyncio.Queue()
@@ -1219,12 +1224,22 @@ async def _main_loop(
             mic = None
             vad_task = None
 
-    # Phase 3.1: YouTube live-chat plumbing. All three tasks only spin up when
-    # chat_stream is wired; otherwise demo runs in Phase 2.5 mode with no
-    # comment paths active. barge_in_dispatcher is also enabled here because
-    # without youtube there's no fire-and-forget speech for it to police
-    # (vision still benefits, but Phase 2.5 has lived without it; keeping the
-    # activation tied to youtube avoids changing Phase 2.5 behavior).
+    # Screen comments and YouTube replies both run outside the typed-turn
+    # wait. The interrupt subscription has to exist for --vision alone.
+    barge_in_task = asyncio.create_task(
+        barge_in_dispatcher(
+            bus=bus,
+            turn_holder=turn_holder,
+            vision_holder=vision_holder,
+            comment_holder=comment_holder,
+            player=player,
+            log=log,
+        ),
+        name="demo.barge_in",
+    )
+
+    # Phase 3.1: YouTube live-chat plumbing. The worker and dispatcher spin up
+    # only when chat_stream is wired.
     if (
         chat_stream is not None
         and comment_queue is not None
@@ -1255,17 +1270,6 @@ async def _main_loop(
                 log=log,
             ),
             name="demo.comment.dispatcher",
-        )
-        barge_in_task = asyncio.create_task(
-            barge_in_dispatcher(
-                bus=bus,
-                turn_holder=turn_holder,
-                vision_holder=vision_holder,
-                comment_holder=comment_holder,
-                player=player,
-                log=log,
-            ),
-            name="demo.barge_in",
         )
 
     try:
