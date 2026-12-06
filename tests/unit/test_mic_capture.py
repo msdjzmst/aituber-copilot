@@ -8,10 +8,24 @@ drains the ``call_soon_threadsafe`` schedule onto the event loop.
 from __future__ import annotations
 
 import asyncio
+import sys
+import types
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pytest
+
+# .[dev] does not install sounddevice. Put a stub in sys.modules before
+# unittest.mock imports the real package. If the audio extra is installed,
+# leave the real module in place and patch that.
+if "sounddevice" not in sys.modules:
+    try:
+        import sounddevice as _sd  # noqa: F401
+    except ImportError:
+        _stub = types.ModuleType("sounddevice")
+        _stub.InputStream = MagicMock  # type: ignore[attr-defined]
+        _stub.query_devices = MagicMock  # type: ignore[attr-defined]
+        sys.modules["sounddevice"] = _stub
 
 from aituber.audio.mic import FRAME_SIZE, MicCapture
 
