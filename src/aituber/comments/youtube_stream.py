@@ -9,6 +9,8 @@ from typing import Any, AsyncIterator
 
 import aiohttp
 
+from aituber.comments.youtube_auth import YouTubeAuth
+
 
 log = logging.getLogger(__name__)
 
@@ -72,18 +74,24 @@ def _http_error(status: int, reason: str) -> RuntimeError:
 
 
 async def resolve_live_chat_id_from_video(
-    api_key: str, video_id: str, *, session: aiohttp.ClientSession | None = None
+    api_key: str | None = None,
+    video_id: str = "",
+    *,
+    auth: YouTubeAuth | None = None,
+    session: aiohttp.ClientSession | None = None,
 ) -> str | None:
     """videos.list で liveStreamingDetails.activeLiveChatId を引く。
 
     activeLiveChatId が null / video が live でない / 配信前 / 配信終了済 → None。
     HTTP error は raise (caller の retry loop で処理する想定)。
     """
-    params = {"part": "liveStreamingDetails", "id": video_id, "key": api_key}
+    youtube_auth = auth or YouTubeAuth(api_key=api_key)
+    params = youtube_auth.request_params({"part": "liveStreamingDetails", "id": video_id})
+    headers = youtube_auth.request_headers()
     own = session is None
     s = session or aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10))
     try:
-        async with s.get(_VIDEOS_URL, params=params) as resp:
+        async with s.get(_VIDEOS_URL, params=params, headers=headers) as resp:
             if resp.status >= 400:
                 raise _http_error(resp.status, str(getattr(resp, "reason", "") or ""))
             data = await resp.json()
@@ -103,17 +111,22 @@ class YouTubeLiveChatStream:
     Polls indefinitely, yielding LiveComment objects. Raises LiveChatEnded /
     QuotaExceeded for fatal stop conditions. Network errors and 5xx are retried
     with WARN log; 4xx is retried up to 5 times before fatal stop.
+
+    Pass ``auth=YouTubeAuth(access_token=...)`` for private / members-only chat
+    that cannot be read with a public API key.
     """
 
     def __init__(
         self,
         *,
-        api_key: str,
         live_chat_id: str,
+        api_key: str | None = None,
+        auth: YouTubeAuth | None = None,
         max_results: int = 200,
         poll_interval_min_sec: float = 5.0,
     ) -> None:
-        self.api_key = api_key
+        self.auth = auth or YouTubeAuth(api_key=api_key)
+        self.api_key = self.auth.api_key or ""
         self.live_chat_id = live_chat_id
         self.max_results = max_results
         self.poll_interval_min_sec = poll_interval_min_sec
@@ -123,16 +136,20 @@ class YouTubeLiveChatStream:
         consecutive_4xx = 0
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
             while True:
-                params: dict[str, Any] = {
-                    "liveChatId": self.live_chat_id,
-                    "part": "snippet,authorDetails",
-                    "maxResults": self.max_results,
-                    "key": self.api_key,
-                }
+                params = self.auth.request_params(
+                    {
+                        "liveChatId": self.live_chat_id,
+                        "part": "snippet,authorDetails",
+                        "maxResults": self.max_results,
+                    }
+                )
+                headers = self.auth.request_headers()
                 if self._next_page_token is not None:
                     params["pageToken"] = self._next_page_token
                 try:
-                    async with session.get(_LIVE_CHAT_MESSAGES_URL, params=params) as resp:
+                    async with session.get(
+                        _LIVE_CHAT_MESSAGES_URL, params=params, headers=headers
+                    ) as resp:
                         status = resp.status
                         if status == 410:
                             raise LiveChatEnded("live chat ended (410 Gone)")

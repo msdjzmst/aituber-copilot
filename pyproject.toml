@@ -33,6 +33,10 @@ vad = [
   "silero-vad>=6.3",
   "torch>=2.15.0",
 ]
+youtube = [
+  "google-auth>=2.40.0",
+  "google-auth-oauthlib>=1.2.0",
+]
 dev = [
   "pytest>=9.2.0",
   "pytest-asyncio>=1.5.0",

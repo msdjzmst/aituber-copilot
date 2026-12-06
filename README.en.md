@@ -49,7 +49,6 @@ External API connections are split into adapters. You can swap the conversation 
 
 **Known gaps (in progress or product holes)**
 
-- YouTube OAuth and private chat are not supported. The demo reads public live chat with an API key.
 ---
 
 ## 2. Technical direction
@@ -953,8 +952,7 @@ The arrow notes mean vision fires here only if the queue is empty, and `barge_in
 ### Known limits
 
 - Polling is incremental, and it is about 5 seconds behind realtime. The delay comes from the polling interval. This is not a streaming API.
-- Super Chat, stickers, and memberships are rejected as non-text events for now. Amount-aware priority replies are unfinished.
-- Scenarios that need OAuth (private chat, moderate permission) are not supported (Phase 3.4 or later).
+- Private / members-only chat needs `youtube.auth_mode: oauth` and `scripts/youtube_oauth_login.py`. Moderate permissions are still unsupported.
 - `pageToken` resets on every launch. A restart does not fetch old comments. That is fine for normal use.
 - If you forget `excluded_channel_ids`, the AI answers your own test comments. Set the list before you go live.
 
