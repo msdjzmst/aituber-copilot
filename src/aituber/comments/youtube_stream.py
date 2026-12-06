@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, AsyncIterator
@@ -38,6 +39,20 @@ _VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
 _LIVE_CHAT_MESSAGES_URL = "https://www.googleapis.com/youtube/v3/liveChat/messages"
 
 
+def credential_from_env(yaml_value: str, env_name: str) -> str:
+    """Return the environment value when it is non-empty, otherwise the YAML value."""
+    env_value = os.environ.get(env_name)
+    if env_value:
+        return env_value
+    return yaml_value
+
+
+def _http_error(status: int, reason: str) -> RuntimeError:
+    """Status and reason only. The request URL carries the API key in the query."""
+    text = f"YouTube HTTP {status} {reason}".rstrip()
+    return RuntimeError(text)
+
+
 async def resolve_live_chat_id_from_video(
     api_key: str, video_id: str, *, session: aiohttp.ClientSession | None = None
 ) -> str | None:
@@ -51,7 +66,8 @@ async def resolve_live_chat_id_from_video(
     s = session or aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10))
     try:
         async with s.get(_VIDEOS_URL, params=params) as resp:
-            resp.raise_for_status()
+            if resp.status >= 400:
+                raise _http_error(resp.status, str(getattr(resp, "reason", "") or ""))
             data = await resp.json()
         items = data.get("items", [])
         if not items:
@@ -122,7 +138,14 @@ class YouTubeLiveChatStream:
                             log.warning("[YOUTUBE] poll 5xx: status=%d, retrying", status)
                             await asyncio.sleep(self.poll_interval_min_sec)
                             continue
-                        resp.raise_for_status()
+                        if status >= 300:
+                            log.warning(
+                                "[YOUTUBE] poll unexpected status=%d reason=%s, retrying",
+                                status,
+                                str(getattr(resp, "reason", "") or ""),
+                            )
+                            await asyncio.sleep(self.poll_interval_min_sec)
+                            continue
                         data = await resp.json()
                 except (LiveChatEnded, QuotaExceeded):
                     raise

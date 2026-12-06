@@ -861,12 +861,14 @@ priority logic / running_gags cooldown は Phase 3.3 で拡張。
 
 ### 設定 (`config/settings.example.yaml` の `youtube.*`)
 
+API キーと live chat id は環境変数が YAML より優先されます。 `YOUTUBE_API_KEY` と `YOUTUBE_LIVE_CHAT_ID` を export し、鍵は `config/settings.yaml` に書かないでください。 そのファイルは git の対象外です。
+
 ```yaml
 youtube:
   enabled: false
-  api_key: ""
+  api_key: ""                      # 空のまま。 YOUTUBE_API_KEY を使う
   video_id: ""                     # URL の ?v=XXX 部分
-  live_chat_id: ""                 # 通常空 (video_id から自動 resolve)
+  live_chat_id: ""                 # 通常空 (video_id から自動 resolve。 手動時は YOUTUBE_LIVE_CHAT_ID)
   max_results: 200
   poll_interval_min_sec: 5.0
   max_queue_size: 5

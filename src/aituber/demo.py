@@ -32,6 +32,7 @@ from aituber.comments.youtube_stream import (
     LiveComment,
     QuotaExceeded,
     YouTubeLiveChatStream,
+    credential_from_env,
     resolve_live_chat_id_from_video,
 )
 from aituber.core.bus import EventBus
@@ -1747,10 +1748,14 @@ async def _run(args: argparse.Namespace) -> int:
         )
     )
     if youtube_enabled:
-        api_key = str(config.get("youtube", "api_key", default="") or "")
+        api_key = credential_from_env(
+            str(config.get("youtube", "api_key", default="") or ""),
+            "YOUTUBE_API_KEY",
+        )
         video_id = str(config.get("youtube", "video_id", default="") or "")
-        live_chat_id_cfg = str(
-            config.get("youtube", "live_chat_id", default="") or ""
+        live_chat_id_cfg = credential_from_env(
+            str(config.get("youtube", "live_chat_id", default="") or ""),
+            "YOUTUBE_LIVE_CHAT_ID",
         )
         if not api_key:
             log.error(
