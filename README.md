@@ -48,7 +48,6 @@
 
 **既知の穴・後続（実装途中／製品ギャップ）**
 
-- YouTube の OAuth とプライベートチャットは未対応。デモは API キーで公開ライブチャットを読むだけ
 ---
 
 ## 2. 技術方針
@@ -926,8 +925,7 @@ youtube:
 ### 既知の限界
 
 - poll は incremental だが realtime には ~5s の遅延がある (= polling interval 由来、 streaming 機能ではない)
-- Super Chat、sticker、membership は今は `textMessageEvent` 以外として除外するだけ。金額や優先応答は未実装
-- OAuth が必要なシナリオ (private chat / moderate 権限) は未対応 (Phase 3.4+)
+- private / members-only chat は `youtube.auth_mode: oauth` と `scripts/youtube_oauth_login.py` が必要。moderate 権限までは未対応
 - `pageToken` は起動毎リセット。 再起動すると過去コメは取得しない (= 通常運用では問題なし)
 - `excluded_channel_ids` を入れ忘れると、 自分のテストコメに AI が応答してしまう (= 配信開始前に必ず設定)
 

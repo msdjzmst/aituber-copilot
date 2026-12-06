@@ -27,6 +27,7 @@ from aituber.brain.local_llm import OllamaClient
 from aituber.brain.xai_llm import DEFAULT_XAI_MODEL, XAIClient
 from aituber.comments.filter import CommentFilter, CommentFilterConfig
 from aituber.comments.queue import CommentQueue
+from aituber.comments.youtube_auth import YouTubeAuth, load_oauth_access_token
 from aituber.comments.youtube_stream import (
     LiveChatEnded,
     LiveComment,
@@ -1790,6 +1791,7 @@ async def _run(args: argparse.Namespace) -> int:
         )
     )
     if youtube_enabled:
+        auth_mode = str(config.get("youtube", "auth_mode", default="api_key") or "api_key")
         api_key = credential_from_env(
             str(config.get("youtube", "api_key", default="") or ""),
             "YOUTUBE_API_KEY",
@@ -1799,10 +1801,38 @@ async def _run(args: argparse.Namespace) -> int:
             str(config.get("youtube", "live_chat_id", default="") or ""),
             "YOUTUBE_LIVE_CHAT_ID",
         )
-        if not api_key:
-            log.error(
-                "[ERROR] youtube enabled but api_key missing, disabling"
+        youtube_auth: YouTubeAuth | None = None
+        if auth_mode == "oauth":
+            token_path = str(
+                config.get(
+                    "youtube",
+                    "oauth_token_path",
+                    default="./data/youtube_oauth.json",
+                )
+                or "./data/youtube_oauth.json"
             )
+            secrets_path = str(
+                config.get("youtube", "oauth_client_secrets_path", default="") or ""
+            )
+            try:
+                access_token = load_oauth_access_token(
+                    token_path=token_path,
+                    client_secrets_path=secrets_path or None,
+                )
+                youtube_auth = YouTubeAuth(access_token=access_token)
+                log.info("[YOUTUBE] auth_mode=oauth token=%s", token_path)
+            except Exception as exc:  # noqa: BLE001
+                log.error("[ERROR] youtube oauth failed: %s, disabling", exc)
+                youtube_auth = None
+        else:
+            if api_key:
+                youtube_auth = YouTubeAuth(api_key=api_key)
+            else:
+                log.error(
+                    "[ERROR] youtube enabled but api_key missing, disabling"
+                )
+        if youtube_auth is None:
+            pass
         elif not (video_id or live_chat_id_cfg):
             log.error(
                 "[ERROR] youtube enabled but video_id and live_chat_id both missing, disabling"
@@ -1816,7 +1846,8 @@ async def _run(args: argparse.Namespace) -> int:
                 for attempt in range(10):
                     try:
                         live_chat_id = await resolve_live_chat_id_from_video(
-                            api_key, video_id
+                            video_id=video_id,
+                            auth=youtube_auth,
                         )
                         if live_chat_id:
                             log.info(
@@ -1847,7 +1878,7 @@ async def _run(args: argparse.Namespace) -> int:
                 )
             else:
                 chat_stream = YouTubeLiveChatStream(
-                    api_key=api_key,
+                    auth=youtube_auth,
                     live_chat_id=live_chat_id,
                     max_results=int(
                         config.get("youtube", "max_results", default=200)

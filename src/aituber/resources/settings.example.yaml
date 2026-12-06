@@ -104,6 +104,9 @@ youtube:
   # Phase 3.1: YouTube Live Chat ingest + AI 応答
   # default OFF。 smoke 確認後 true で配信運用、 または `--youtube` CLI で起動時 ON.
   enabled: false
+  auth_mode: api_key               # api_key | oauth (private / members-only chat は oauth)
+  oauth_client_secrets_path: ""    # Google Cloud Desktop OAuth client JSON (login 時のみ)
+  oauth_token_path: "./data/youtube_oauth.json"  # scripts/youtube_oauth_login.py の出力
   api_key: ""                      # 空のまま。 YOUTUBE_API_KEY が優先 (このファイルに鍵を書かない)
   video_id: ""                     # 動画 ID (URL の ?v=XXX 部分、 必須)
                                    # 起動時に liveStreamingDetails.activeLiveChatId を resolve.
