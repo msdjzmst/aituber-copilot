@@ -50,8 +50,6 @@
 
 - Super Chat、sticker、membership の優先応答は未実装。現状は `textMessageEvent` 以外をフィルタで落とす
 - YouTube の OAuth とプライベートチャットは未対応。デモは API キーで公開ライブチャットを読むだけ
-- xAI は従来の Chat Completions（`/v1/chat/completions`）のまま
-
 ---
 
 ## 2. 技術方針
@@ -329,7 +327,7 @@ xai:
 ```
 
 - 生配信の掛け合いは最初の一言の速さが大事なので、既定は推論なしのモデルです。画像入力にも対応しているので、画面コメントも同じモデルで動きます。
-- xAI の OpenAI 互換 chat completions (`/v1/chat/completions`、SSE) をそのまま叩くので、追加の依存はありません。実装は `src/aituber/brain/xai_llm.py`。
+- xAI Responses API (`/v1/responses`、SSE) を使います。Chat Completions は使いません。実装は `src/aituber/brain/xai_llm.py`。
 - `provider: "xai"` のときは Ollama の起動確認を飛ばします。キーが無いときは起動時に止まります。
 
 ## 6.5 デモの実行 (Phase 1 動作確認)
