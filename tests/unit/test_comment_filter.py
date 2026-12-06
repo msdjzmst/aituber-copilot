@@ -1,0 +1,57 @@
+"""Unit tests for CommentFilter (Phase 3.1 minimum filter).
+
+Verifies:
+- excluded_channel_ids matches → reject
+- empty / 全角空白 only → reject
+- length > max_chars → reject
+- safe + non-empty + non-excluded → accept
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from aituber.comments.filter import CommentFilter, CommentFilterConfig
+from aituber.comments.youtube_stream import LiveComment
+
+
+def _make_comment(
+    *, channel_id: str = "UC_VIEWER", name: str = "viewer", text: str = "hello"
+) -> LiveComment:
+    return LiveComment(
+        message_id="MSG1",
+        author_channel_id=channel_id,
+        author_display_name=name,
+        display_message=text,
+        published_at=datetime.fromtimestamp(0),
+    )
+
+
+def test_reject_excluded_channel_id() -> None:
+    cfg = CommentFilterConfig(excluded_channel_ids=["UC_HOST", "UC_SELF"])
+    f = CommentFilter(cfg)
+    assert f.accept(_make_comment(channel_id="UC_HOST")) is False
+    assert f.accept(_make_comment(channel_id="UC_SELF")) is False
+    # 通過するコメ
+    assert f.accept(_make_comment(channel_id="UC_VIEWER")) is True
+
+
+def test_reject_empty_or_whitespace_only() -> None:
+    f = CommentFilter(CommentFilterConfig())
+    assert f.accept(_make_comment(text="")) is False
+    assert f.accept(_make_comment(text="   ")) is False
+    assert f.accept(_make_comment(text="　　")) is False  # 全角空白
+    assert f.accept(_make_comment(text=" 　 　 ")) is False
+    assert f.accept(_make_comment(text="a")) is True
+
+
+def test_reject_max_chars_exceeded() -> None:
+    cfg = CommentFilterConfig(max_chars=10)
+    f = CommentFilter(cfg)
+    assert f.accept(_make_comment(text="0123456789")) is True  # 10 = boundary
+    assert f.accept(_make_comment(text="01234567890")) is False  # 11 > 10
+
+
+def test_accept_safe_normal_comment() -> None:
+    f = CommentFilter(CommentFilterConfig())
+    assert f.accept(_make_comment(text="お疲れ様", name="viewer1")) is True

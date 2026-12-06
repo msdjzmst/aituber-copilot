@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aituber-copilot"
+version = "0.1.0"
+description = "配信者操作型AItuber副操縦士: Gemini Live, local TTS, fillers, memory, comments, and screen context."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "AItuber Copilot" }]
+license = { text = "MIT" }
+dependencies = [
+  "aiohttp>=3.9.0",
+  "pydantic>=2.0.0",
+  "pydantic-settings>=2.0.0",
+  "PyYAML>=6.0.0",
+  "numpy>=1.26.0",
+  "Pillow>=10.0.0",
+  "mss>=9.0.0",
+  "structlog>=24.0.0",
+  "websockets>=12.0",
+]
+
+[project.optional-dependencies]
+live = [
+  "google-genai>=1.0.0",
+]
+audio = [
+  "sounddevice>=0.4.6",
+]
+vad = [
+  "silero-vad>=5.1.2",
+  "torch>=2.2.0",
+]
+dev = [
+  "pytest>=8.0.0",
+  "pytest-asyncio>=0.23.0",
+]
+
+[project.scripts]
+aituber-copilot = "aituber.main:main"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aituber"]

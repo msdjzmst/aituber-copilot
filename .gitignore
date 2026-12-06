@@ -1,0 +1,68 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Virtual env
+.venv/
+venv/
+env/
+.python-version
+
+# Build / dist
+dist/
+build/
+*.whl
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+config/settings.local.yaml
+config/settings.local.yml
+
+# Project runtime data
+data/
+*.sqlite
+*.sqlite3
+*.db
+
+# VTube Studio plugin token (Phase 1.5+ で生成される)
+**/vtube_studio_token.txt
+
+# Logs
+*.log
+logs/
+
+# Test results dump
+TEST_RESULTS.txt
+
+# macOS specific
+.AppleDouble
+.LSOverride
+
+# Models / large assets that should be re-pulled, not committed
+*.gguf
+*.safetensors
+
+# Hiyori model assets (already on disk via separate distribution)
+hiyori_free_jp/

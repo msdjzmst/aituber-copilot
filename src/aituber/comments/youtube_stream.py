@@ -1,0 +1,186 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any, AsyncIterator
+
+import aiohttp
+
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class LiveComment:
+    message_id: str
+    author_channel_id: str
+    author_display_name: str
+    display_message: str
+    published_at: datetime
+    message_type: str = "textMessageEvent"
+    is_owner: bool = False
+    is_moderator: bool = False
+    is_sponsor: bool = False
+    raw: dict[str, Any] = field(default_factory=dict)
+
+
+class LiveChatEnded(Exception):
+    """live_chat が offline / 410 Gone でストリーム終了したことを示す。"""
+
+
+class QuotaExceeded(Exception):
+    """YouTube API quota 枯渇。 demo 全体は継続するが comment_worker は exit。"""
+
+
+_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
+_LIVE_CHAT_MESSAGES_URL = "https://www.googleapis.com/youtube/v3/liveChat/messages"
+
+
+async def resolve_live_chat_id_from_video(
+    api_key: str, video_id: str, *, session: aiohttp.ClientSession | None = None
+) -> str | None:
+    """videos.list で liveStreamingDetails.activeLiveChatId を引く。
+
+    activeLiveChatId が null / video が live でない / 配信前 / 配信終了済 → None。
+    HTTP error は raise (caller の retry loop で処理する想定)。
+    """
+    params = {"part": "liveStreamingDetails", "id": video_id, "key": api_key}
+    own = session is None
+    s = session or aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10))
+    try:
+        async with s.get(_VIDEOS_URL, params=params) as resp:
+            resp.raise_for_status()
+            data = await resp.json()
+        items = data.get("items", [])
+        if not items:
+            return None
+        details = items[0].get("liveStreamingDetails", {})
+        return details.get("activeLiveChatId")
+    finally:
+        if own:
+            await s.close()
+
+
+class YouTubeLiveChatStream:
+    """Production implementation of liveChatMessages.list polling.
+
+    Polls indefinitely, yielding LiveComment objects. Raises LiveChatEnded /
+    QuotaExceeded for fatal stop conditions. Network errors and 5xx are retried
+    with WARN log; 4xx is retried up to 5 times before fatal stop.
+    """
+
+    def __init__(
+        self,
+        *,
+        api_key: str,
+        live_chat_id: str,
+        max_results: int = 200,
+        poll_interval_min_sec: float = 5.0,
+    ) -> None:
+        self.api_key = api_key
+        self.live_chat_id = live_chat_id
+        self.max_results = max_results
+        self.poll_interval_min_sec = poll_interval_min_sec
+        self._next_page_token: str | None = None
+
+    async def comments(self) -> AsyncIterator[LiveComment]:
+        consecutive_4xx = 0
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
+            while True:
+                params: dict[str, Any] = {
+                    "liveChatId": self.live_chat_id,
+                    "part": "snippet,authorDetails",
+                    "maxResults": self.max_results,
+                    "key": self.api_key,
+                }
+                if self._next_page_token is not None:
+                    params["pageToken"] = self._next_page_token
+                try:
+                    async with session.get(_LIVE_CHAT_MESSAGES_URL, params=params) as resp:
+                        status = resp.status
+                        if status == 410:
+                            raise LiveChatEnded("live chat ended (410 Gone)")
+                        if status == 403:
+                            data = await _safe_json(resp)
+                            reason = _first_error_reason(data)
+                            if reason == "quotaExceeded":
+                                raise QuotaExceeded(reason)
+                        if 400 <= status < 500:
+                            consecutive_4xx += 1
+                            log.warning(
+                                "[YOUTUBE] poll 4xx (%d/5): status=%d", consecutive_4xx, status
+                            )
+                            if consecutive_4xx >= 5:
+                                raise RuntimeError(
+                                    f"5 consecutive 4xx errors, last status={status}"
+                                )
+                            await asyncio.sleep(self.poll_interval_min_sec)
+                            continue
+                        if status >= 500:
+                            log.warning("[YOUTUBE] poll 5xx: status=%d, retrying", status)
+                            await asyncio.sleep(self.poll_interval_min_sec)
+                            continue
+                        resp.raise_for_status()
+                        data = await resp.json()
+                except (LiveChatEnded, QuotaExceeded):
+                    raise
+                except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+                    log.warning(
+                        "[YOUTUBE] poll network error: %s, retrying in %.1fs",
+                        type(exc).__name__,
+                        self.poll_interval_min_sec,
+                    )
+                    await asyncio.sleep(self.poll_interval_min_sec)
+                    continue
+
+                consecutive_4xx = 0
+                # 0 件レスポンスでも nextPageToken は引き継ぐ (= 同じコメ重複防止)
+                self._next_page_token = data.get("nextPageToken") or self._next_page_token
+                polling_ms = int(data.get("pollingIntervalMillis", 5000))
+                sleep_sec = max(polling_ms / 1000.0, self.poll_interval_min_sec)
+                for item in data.get("items", []):
+                    yield _parse_live_comment(item)
+                await asyncio.sleep(sleep_sec)
+
+
+async def _safe_json(resp: aiohttp.ClientResponse) -> dict[str, Any]:
+    try:
+        return await resp.json()
+    except Exception:
+        return {}
+
+
+def _first_error_reason(data: dict[str, Any]) -> str:
+    errs = data.get("error", {}).get("errors", []) if isinstance(data, dict) else []
+    if errs and isinstance(errs[0], dict):
+        return str(errs[0].get("reason", ""))
+    return ""
+
+
+def _parse_live_comment(item: dict[str, Any]) -> LiveComment:
+    snippet = item.get("snippet", {}) or {}
+    author = item.get("authorDetails", {}) or {}
+    return LiveComment(
+        message_id=str(item.get("id", "")),
+        author_channel_id=str(author.get("channelId", "")),
+        author_display_name=str(author.get("displayName", "")),
+        display_message=str(snippet.get("displayMessage", "")),
+        published_at=_parse_published_at(snippet.get("publishedAt", "")),
+        message_type=str(snippet.get("type", "textMessageEvent")),
+        is_owner=bool(author.get("isChatOwner", False)),
+        is_moderator=bool(author.get("isChatModerator", False)),
+        is_sponsor=bool(author.get("isChatSponsor", False)),
+        raw=item,
+    )
+
+
+def _parse_published_at(s: str) -> datetime:
+    if not s:
+        return datetime.fromtimestamp(0)
+    try:
+        # YouTube API returns "2024-01-15T12:34:56.789Z"
+        return datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return datetime.fromtimestamp(0)
