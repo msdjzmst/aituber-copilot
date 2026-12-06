@@ -36,7 +36,7 @@ from aituber.comments.youtube_stream import (
     resolve_live_chat_id_from_video,
 )
 from aituber.core.bus import EventBus
-from aituber.core.config import AppConfig
+from aituber.core.config import AppConfig, ConfigNotFoundError, load_app_config
 from aituber.core.events import AppEvent, EventType
 from aituber.filler.library import FillerLibrary
 from aituber.filler.policy import FillerPolicy
@@ -1530,7 +1530,11 @@ def _build_chunker_config(config: AppConfig) -> ChunkerConfig:
 
 
 async def _run(args: argparse.Namespace) -> int:
-    config = AppConfig.load(args.config)
+    try:
+        config = load_app_config(args.config)
+    except ConfigNotFoundError as exc:
+        log.error("[ERROR] %s", exc)
+        return 2
     bus = EventBus()
 
     ollama_base = config.get("local_llm", "base_url", default="http://127.0.0.1:11434")
@@ -1913,7 +1917,11 @@ def _build_tts_extra(voice: dict[str, object]) -> dict[str, float]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="aituber.demo", description="AItuber Phase 1 demo")
-    parser.add_argument("--config", default="config/settings.example.yaml")
+    parser.add_argument(
+        "--config",
+        default=None,
+        help="YAML settings path. Omit to use config/settings.example.yaml or the packaged default.",
+    )
     parser.add_argument(
         "--vtube",
         action="store_true",

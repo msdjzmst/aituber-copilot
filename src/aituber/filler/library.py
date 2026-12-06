@@ -4,6 +4,10 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from aituber.core.config import packaged_text
+
+_DEFAULT_FILLER_PATH = "assets/fillers/fillers.example.json"
+
 
 @dataclass(slots=True)
 class FillerClip:
@@ -42,7 +46,13 @@ class FillerLibrary:
     @classmethod
     def load(cls, path: str | Path) -> "FillerLibrary":
         p = Path(path)
-        data = json.loads(p.read_text(encoding="utf-8"))
+        if p.is_file():
+            raw = p.read_text(encoding="utf-8")
+        elif str(path) == _DEFAULT_FILLER_PATH:
+            raw = packaged_text("fillers.example.json")
+        else:
+            raw = p.read_text(encoding="utf-8")
+        data = json.loads(raw)
         return cls([FillerClip.from_dict(item) for item in data])
 
     def candidates(self, *, action: str, mode: str) -> list[FillerClip]:

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "normal_thinking_001",
+    "text": "えーっと……",
+    "audio_path": "assets/fillers/normal/normal_thinking_001.wav",
+    "duration_ms": 620,
+    "category": "normal",
+    "valid_actions": ["screen_one", "screen_many", "comment_talk", "general_talk"],
+    "valid_modes": ["assist", "comedy_light", "comedy_play"],
+    "cooldown_sec": 60,
+    "max_uses_per_stream": 5,
+    "is_semantic_prefix": false
+  },
+  {
+    "id": "screen_check_001",
+    "text": "画面見ますね。",
+    "audio_path": "assets/fillers/screen/screen_check_001.wav",
+    "duration_ms": 820,
+    "category": "screen",
+    "valid_actions": ["screen_one", "screen_many"],
+    "valid_modes": ["assist", "comedy_light"],
+    "cooldown_sec": 60,
+    "max_uses_per_stream": 5,
+    "is_semantic_prefix": false
+  },
+  {
+    "id": "comment_check_001",
+    "text": "コメント見ますね。",
+    "audio_path": "assets/fillers/comment/comment_check_001.wav",
+    "duration_ms": 850,
+    "category": "comment",
+    "valid_actions": ["comment_talk"],
+    "valid_modes": ["assist", "comedy_light"],
+    "cooldown_sec": 60,
+    "max_uses_per_stream": 5,
+    "is_semantic_prefix": false
+  },
+  {
+    "id": "memory_check_001",
+    "text": "さっきの流れだと……",
+    "audio_path": "assets/fillers/normal/memory_check_001.wav",
+    "duration_ms": 930,
+    "category": "memory",
+    "valid_actions": ["screen_one", "screen_many", "comment_talk"],
+    "valid_modes": ["assist", "comedy_light"],
+    "cooldown_sec": 120,
+    "max_uses_per_stream": 3,
+    "is_semantic_prefix": true
+  },
+  {
+    "id": "comedy_uneasy_001",
+    "text": "ちょっと嫌な予感がしますね。",
+    "audio_path": "assets/fillers/comedy/comedy_uneasy_001.wav",
+    "duration_ms": 1050,
+    "category": "comedy",
+    "valid_actions": ["screen_one", "screen_many", "comment_talk"],
+    "valid_modes": ["comedy_light", "comedy_play"],
+    "cooldown_sec": 180,
+    "max_uses_per_stream": 3,
+    "is_semantic_prefix": false
+  }
+]
