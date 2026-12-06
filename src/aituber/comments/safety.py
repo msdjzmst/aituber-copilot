@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 
 DANGEROUS_NAME_PATTERNS = [
@@ -8,10 +9,8 @@ DANGEROUS_NAME_PATTERNS = [
     re.compile(r"@everyone", re.I),
 ]
 
-NG_WORDS = {
-    # Keep this list intentionally tiny in the repo. Operators should configure
-    # their own dictionary for production.
-}
+# Repo default stays empty. Operators supply phrases via youtube.ng_words.
+NG_WORDS: set[str] = set()
 
 
 def is_safe_display_name(name: str) -> bool:
@@ -20,8 +19,11 @@ def is_safe_display_name(name: str) -> bool:
     return not any(p.search(name) for p in DANGEROUS_NAME_PATTERNS)
 
 
-def is_safe_comment_text(text: str) -> bool:
+def is_safe_comment_text(text: str, *, ng_words: Iterable[str] | None = None) -> bool:
     if not text or len(text) > 500:
         return False
+    words = set(NG_WORDS) if ng_words is None else {str(w) for w in ng_words if str(w)}
+    if not words:
+        return True
     lowered = text.lower()
-    return not any(word in lowered for word in NG_WORDS)
+    return not any(word.lower() in lowered for word in words)

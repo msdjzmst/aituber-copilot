@@ -49,10 +49,8 @@ External API connections are split into adapters. You can swap the conversation 
 
 **Known gaps (in progress or product holes)**
 
-- Super Chat, stickers, and memberships get no special handling. The code reads `message_type`, and the filter does not reject by type.
+- Super Chat, sticker, and membership priority replies are unfinished. Non-`textMessageEvent` messages are rejected for now.
 - YouTube OAuth and private chat are not supported. The demo reads public live chat with an API key.
-- The comment blocklist `NG_WORDS` is empty. There is no config path for it.
-- Memory counters across streams are unfinished. `viewer_profiles.total_streams_seen` stays at the insert value `1`. `running_gags.use_count_stream` does not reset when the stream changes.
 - xAI still uses legacy Chat Completions (`/v1/chat/completions`).
 
 ---
@@ -894,7 +892,8 @@ A session-local `seen_users: set[str]` decides the first comment. The first comm
 - Empty text, or ideographic space only, means reject.
 - Longer than `max_chars` means reject (default 200 characters).
 - `is_safe_display_name` means at most 40 characters and no URL.
-- `is_safe_comment_text` means at most 500 characters and the NG-word check. `NG_WORDS` is empty and has no config path (§1).
+- `is_safe_comment_text` means at most 500 characters plus substring matches from `youtube.ng_words`.
+- non-`textMessageEvent` types are rejected (Super Chat priority replies come later).
 
 Priority logic and running-gag cooldown are a Phase 3.3 extension.
 
@@ -910,7 +909,8 @@ youtube:
   poll_interval_min_sec: 5.0
   max_queue_size: 5
   max_chars: 200
-  excluded_channel_ids: []         # 自分とホスト の channel ID をここに
+  excluded_channel_ids: []         # host / self channel IDs
+  ng_words: []                     # substring blocklist, e.g. ["spam"]
   comment_silence_sec: 0.5
   comment_cooldown_sec: 5.0
   comment_filler_enabled: false
@@ -956,7 +956,7 @@ The arrow notes mean vision fires here only if the queue is empty, and `barge_in
 ### Known limits
 
 - Polling is incremental, and it is about 5 seconds behind realtime. The delay comes from the polling interval. This is not a streaming API.
-- Super Chat, stickers, and memberships are not rejected by type. The code reads `message_type`. The filter only looks at the text and the name.
+- Super Chat, stickers, and memberships are rejected as non-text events for now. Amount-aware priority replies are unfinished.
 - Scenarios that need OAuth (private chat, moderate permission) are not supported (Phase 3.4 or later).
 - `pageToken` resets on every launch. A restart does not fetch old comments. That is fine for normal use.
 - If you forget `excluded_channel_ids`, the AI answers your own test comments. Set the list before you go live.

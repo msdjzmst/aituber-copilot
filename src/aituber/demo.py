@@ -1832,21 +1832,25 @@ async def _run(args: argparse.Namespace) -> int:
                     or []
                 )
                 excluded_ids = [str(x) for x in excluded_raw]
+                ng_raw = config.get("youtube", "ng_words", default=[]) or []
+                ng_words = [str(x) for x in ng_raw if str(x).strip()]
                 comment_filter_obj = CommentFilter(
                     CommentFilterConfig(
                         excluded_channel_ids=excluded_ids,
                         max_chars=int(
                             config.get("youtube", "max_chars", default=200)
                         ),
+                        ng_words=ng_words,
                     )
                 )
                 log.info(
                     "[INFO] YouTube comments: poll_min=%.1fs, max_queue=%d, "
-                    "excluded=%d, max_chars=%d",
+                    "excluded=%d, max_chars=%d, ng_words=%d",
                     chat_stream.poll_interval_min_sec,
                     comment_queue_obj._max_size,
                     len(excluded_ids),
                     comment_filter_obj.config.max_chars,
+                    len(ng_words),
                 )
 
     await player.start()

@@ -116,6 +116,8 @@ youtube:
   max_chars: 200                   # この文字数を超えるコメは filter で除外.
   excluded_channel_ids: []         # 自分やホスト の channel_id を入れて除外 (list 型、 複数可).
                                    # ["UCxxx...", "UCyyy..."] のように文字列のリストで指定.
+  ng_words: []                     # コメント本文に含まれると除外 (小文字化して部分一致).
+                                   # 例: ["荒らし語", "spam-phrase"]。リポジトリ既定は空.
   comment_silence_sec: 0.5         # ホストがこの秒数以上沈黙したらコメ発火 (息継ぎ瞬間に拾わない).
   comment_cooldown_sec: 5.0        # コメ reply 完了からこの秒数は次コメ発火しない.
   comment_filler_enabled: false    # コメ reply にも filler を付けるか (default false、 LLM 速ければ不要).
