@@ -5,6 +5,14 @@ from aituber.tts.coeiroink import CoeiroinkClient
 from aituber.tts.base import TTSRequest
 
 
+def test_aivis_cloud_default_format_is_pcm_wav() -> None:
+    """Live playback only consumes PCM WAV. The cloud client default must match."""
+    client = AivisCloudClient(api_key="k", model_uuid="model-uuid")
+    payload = client.build_payload(TTSRequest(text="こんにちは"))
+    assert client.output_format == "wav"
+    assert payload["output_format"] == "wav"
+
+
 def test_aivis_cloud_payload_minimal_and_pace() -> None:
     client = AivisCloudClient(api_key="k", model_uuid="model-uuid", stream=True, output_format="mp3")
     payload = client.build_payload(TTSRequest(text="こんにちは", pace="fast"))

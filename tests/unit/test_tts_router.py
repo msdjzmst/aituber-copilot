@@ -64,6 +64,65 @@ async def _collect(router: TTSRouter, text: str = "hi") -> list[bytes]:
     return out
 
 
+def _pcm_wav(pcm: bytes = b"\x01\x00\x02\x00") -> bytes:
+    """Minimal 16-bit mono PCM WAV. The live player can actually write this."""
+    import struct
+
+    channels = 1
+    rate = 24000
+    bits = 16
+    header = (
+        b"RIFF"
+        + struct.pack("<I", 36 + len(pcm))
+        + b"WAVE"
+        + b"fmt "
+        + struct.pack("<I", 16)
+        + struct.pack("<HHIIHH", 1, channels, rate, rate * channels * bits // 8, channels * bits // 8, bits)
+        + b"data"
+        + struct.pack("<I", len(pcm))
+    )
+    return header + pcm
+
+
+async def test_non_pcm_falls_back_to_playable_audio() -> None:
+    """MP3 (or any non-PCM payload) is not a successful synthesis.
+
+    The router must try the next client. A PCM WAV from that client is what
+    the caller receives.
+    """
+    mp3 = b"ID3" + b"\x00" * 16
+    wav = _pcm_wav()
+    primary = _SpyClient("aivis_cloud", chunks=[mp3])
+    fb = _SpyClient("voicevox", chunks=[wav])
+    router = TTSRouter(primary, fallbacks=[fb])
+
+    chunks = await _collect(router)
+
+    assert b"".join(chunks) == wav
+    assert primary.calls == 1
+    assert fb.calls == 1
+    assert router.last_used_client_name == "voicevox"
+
+
+async def test_dummy_silence_is_playable_pcm() -> None:
+    """The last-resort dummy client is intentional silence, not a fake success.
+
+    Its bytes must be a PCM WAV so the player can end playback for real.
+    """
+    from aituber.audio.player import _parse_wav_header
+    from aituber.tts.dummy import DummyTTSClient
+
+    router = TTSRouter(DummyTTSClient(chunk_count=4, delay_sec=0))
+    chunks = await _collect(router)
+    joined = b"".join(chunks)
+    parsed = _parse_wav_header(joined)
+    assert parsed is not None
+    _sr, channels, bits, data_start = parsed
+    assert (channels, bits) == (1, 16)
+    assert joined[data_start:] == b"\x00" * (len(joined) - data_start)
+    assert router.last_used_client_name == "dummy"
+
+
 async def test_primary_success_no_fallback_called() -> None:
     primary = _SpyClient("primary", chunks=[b"abc", b"def"])
     fb = _SpyClient("fb")
