@@ -1,7 +1,7 @@
 # AItuber Copilot MVP
 
-配信者が操作する **AItuber副操縦士** の実装スケルトンです。  
-YouTube Liveコメント読み上げ、Gemini Live会話、Aivis/VOICEVOX系TTS、VTube Studio、配信内記憶、天丼管理、フィラーによるレイテンシ隠しを統合するための土台を含みます。
+配信者が操作する **AItuber副操縦士** の MVP スケルトンです。
+デモでは YouTube Live コメントのポーリング、Ollama または xAI の会話、Aivis/VOICEVOX 系 TTS、sounddevice 再生、VTube Studio、Silero VAD、フィラーを動かせます。Gemini Live の本番接続はスタブです。記憶 DB と天丼のコードはありますが、デモの本線では書き込みません。
 
 > **English summary** — An open-source co-host for live streaming: an AI VTuber that talks with the streamer in real time on YouTube Live. It listens to the host's mic (VAD), reads live chat, glances at the screen, speaks through local Japanese TTS (AivisSpeech / VOICEVOX), and drives a Live2D avatar in VTube Studio. Fillers hide LLM latency, and a SQLite memory keeps viewers and running gags across streams. The conversation engine is pluggable: a local model via Ollama, or **Grok via the xAI API** (`local_llm.provider: xai`, see §6.4). Python 3.11+, asyncio. MIT licensed.
 
@@ -11,41 +11,48 @@ YouTube Liveコメント読み上げ、Gemini Live会話、Aivis/VOICEVOX系TTS�
 
 ## 1. 現在の到達点
 
-実装済みです。
+**デモで利用可（実装あり）**
 
 - 非同期 `EventBus`
 - 状態機械 `StateMachine`
-- 割り込み可能な音声プレイヤー `InterruptibleMemoryAudioPlayer`
-- 日本語ストリーミングTTS用 `JapaneseResponseChunker`
-- TTS抽象化、ルーター、ローカルAivis/VOICEVOXクライアント、Dummy TTS
+- 割り込み可能な音声プレイヤー `InterruptibleMemoryAudioPlayer`。デモの再生は `RealtimeSoundDevicePlayer`（sounddevice）
+- 日本語ストリーミング TTS 用 `JapaneseResponseChunker`
+- TTS 抽象化、ルーター、ローカル Aivis/VOICEVOX クライアント、Dummy TTS、Aivis Cloud クライアント `aivis_cloud.py`
 - フィラーエンジン
-  - フィラー選択 `FillerPolicy`
+  - フィラー選択 `FillerPolicy`（デモが使う）
   - フィラーライブラリ
   - フィラーと本応答の非重複再生 `SpeechScheduler`
-- SQLiteベースの記憶DB
+- SQLite ベースの記憶 DB
   - イベントログ
   - 視聴者プロフィール
   - 配信出席履歴
   - メモリカード
   - 天丼候補 `running_gags`
   - comedy opportunity
-- コメント選別ロジック
-- スクショリングバッファ
-- Comedy Engineの最小ロジック
-- OllamaローカルLLM adapter
-- Gemini Live adapter stub
-- VTube Studio adapter stub
-- ユニット/統合テスト
+- コメント選別 `CommentSelector`
+- スクショ用 `ScreenRingBuffer`（クラスはある。デモの画面コメントは単発キャプチャ。§6.11）
+- Comedy Engine の最小ロジック
+- Ollama ローカル LLM adapter
+- xAI（Grok）adapter `xai_llm.py`（`local_llm.provider: xai`。§6.4）
+- YouTube Live Chat の本番ポーリング `youtube_stream.py`（`liveChatMessages.list`、`--youtube`）
+- VTube Studio の認証と hotkey / パラメータ制御 `vts_client.py`（`--vtube`）
+- Silero VAD `SileroVADAdapter`。import できないときは `build_vad` が Energy VAD に落ちる
+- ユニット / 統合テスト
 
-未実装またはStubです。
+`StateMachine`、`InterruptibleMemoryAudioPlayer`、`SpeechScheduler`、`CommentSelector`、`ComedyEngine`、SQLite の repo はコードとテストがある。`python -m aituber.demo` は `RealtimeSoundDevicePlayer` と `FillerPolicy` とセッション内のコメント判定を使い、記憶 DB へは書き込まない（§6.5）。
 
-- Gemini Live本番接続
-- YouTube Live Chat `streamList` 本番接続
-- Aivis Cloud API本番接続
-- sounddevice実音声再生
-- VTube Studio認証・本格制御
-- macOSホットキー実装
-- Silero VAD本番実装
+**スタブ／未実装（コードが本番未完）**
+
+- Gemini Live の本番接続と stream。`gemini_live.py` の `connect` は接続フラグを立てるだけで、`stream_text_response` は `NotImplementedError`
+- macOS の OS レベルホットキー取得。`hotkeys.py` の `HotkeyController` はコマンド配送だけのプレースホルダ
+
+**既知の穴・後続（実装途中／製品ギャップ）**
+
+- Super Chat、sticker、membership は特別扱いしない。`message_type` は読むが、フィルタは種類で落とさない
+- YouTube の OAuth とプライベートチャットは未対応。デモは API キーで公開ライブチャットを読むだけ
+- コメント NG 語 `NG_WORDS` は空。設定から渡す経路はない
+- 配信をまたぐ記憶カウンタが未完。`viewer_profiles.total_streams_seen` は初回挿入の 1 のまま。`running_gags.use_count_stream` は配信が変わっても戻さない
+- xAI は従来の Chat Completions（`/v1/chat/completions`）のまま
 
 ---
 
@@ -70,16 +77,18 @@ Ollama + Gemma 4 E4B
   → ローカル補助脳。メモリ抽出、フィラー選択、fallback会話など。
 ```
 
+上の分担は目標です。今のデモの会話は Ollama または xAI です（§6.4、§6.5）。Gemini Live の本番接続はスタブです（§1）。
+
 ### 2.2 ローカルLLMの第一候補
 
-デフォルトは `gemma4:e4b` です。
+例示設定の `local_llm.model` は `qwen3.5:4b` です（§6.5）。軽い候補として `gemma4:e4b` を挙げます。
 
 理由。
 
 - Google公式のGemma 4は、2026年3月31日に E2B / E4B / 26B A4B / 31B サイズでリリースされています。
 - Gemma 4はテキスト・画像入力、長いコンテキスト、140以上の言語サポートをうたうオープンモデルです。
 - Ollamaの `gemma4:e4b` は軽量で、Mac Studio M4 Max 128GBなら十分余裕のある候補です。
-- メイン会話脳はGemini Liveなので、ローカルLLMには超高性能より **低遅延・軽量・安定** を優先します。
+- ローカル LLM には、最高性能より低遅延、軽量、安定を優先します。Gemini Live を会話脳にするのは目標で、今は未接続です（§1）。
 
 セットアップ例。
 
@@ -197,12 +206,12 @@ src/aituber/
   audio/      player, VAD, input placeholder
   tts/        chunker, router, Aivis/VOICEVOX clients, queue
   filler/     filler library, policy, scheduler
-  brain/      Gemini Live stub, Ollama local LLM, prompts, context builder
+  brain/      Gemini Live stub, Ollama local LLM, xAI, prompts, context builder
   comments/   YouTube comment model, safety, selector, formatter
   screen/     screenshot capture, ring buffer, JPEG encoder
   memory/     SQLite schema, repos, retriever, extractor
   comedy/     comedy mode, running gag suggestion, save/block bit
-  vtube/      VTube Studio WebSocket client stub
+  vtube/      VTube Studio WebSocket client
   control/    hotkey command abstraction
 ```
 
@@ -274,7 +283,7 @@ cp config/settings.example.yaml config/settings.yaml
 local_llm:
   provider: "ollama"
   base_url: "http://127.0.0.1:11434"
-  model: "gemma4:e4b"
+  model: "qwen3.5:4b"
 
 tts:
   primary: "aivis_local"
@@ -904,7 +913,7 @@ youtube:
 ### 既知の限界
 
 - poll は incremental だが realtime には ~5s の遅延がある (= polling interval 由来、 streaming 機能ではない)
-- super chat / sticker / membership message は filter で reject される (検出は Phase 3.3+)
+- Super Chat、sticker、membership は種類では落とさない。`message_type` を読むだけで、フィルタは本文と名前だけを見る
 - OAuth が必要なシナリオ (private chat / moderate 権限) は未対応 (Phase 3.4+)
 - `pageToken` は起動毎リセット。 再起動すると過去コメは取得しない (= 通常運用では問題なし)
 - `excluded_channel_ids` を入れ忘れると、 自分のテストコメに AI が応答してしまう (= 配信開始前に必ず設定)
@@ -930,14 +939,11 @@ youtube:
 - running_gags
 - retriever
 
-### Phase 1 次に進めること
+### Phase 1 完了扱い
 
-1. AivisSpeech Engineを起動
-2. `AivisLocalClient` で実際のTTS音声を生成
-3. `SoundDeviceAudioPlayer` を本物のOutputStream実装に置き換える
-4. BlackHole/LoopbackでOBS・VTube Studioへ音声を渡す
+デモは `python -m aituber.demo` で AivisSpeech ローカル TTS と `RealtimeSoundDevicePlayer` まで通る（§6.5）。OBS と VTube Studio への音声は BlackHole（§6.6）。
 
-### Phase 2
+### Phase 2 未完
 
 1. Gemini Liveの `google-genai` 本番Adapterを実装
 2. `direct_text` と `output_audio_transcription` をprobe
@@ -946,23 +952,30 @@ youtube:
 
 ### Phase 3
 
-1. YouTube Live Chat `streamList` 本番Adapter
-2. `authorDetails.channelId` を viewer_id として保存
-3. 初回コメント、再訪、常連、お久しぶりを判定
-4. active_commentをキーB会話へ接続
+ポーリングは完了扱い。`python -m aituber.demo --youtube` が `liveChatMessages.list` を回す（§6.12）。`streamList` のストリーミング接続はない。
+
+未接続。
+
+1. `authorDetails.channelId` を viewer_id として保存する（`ViewersRepo` はある。デモはセッション内の `seen_users` だけ）
+2. 初回、再訪、常連、お久しぶりの判定をデモに接続する
+3. `active_comment` をキーB会話へ接続する
 
 ### Phase 4
 
-1. `ScreenCapturer` を定期実行
-2. `ScreenRingBuffer` に3秒ごと5枚保存
-3. キーA短押しで1枚、長押しで5枚をGeminiへ送信
+単発キャプチャと vision コメントは `python -m aituber.demo --vision`（§6.11）。以下は未接続。
+
+1. `ScreenCapturer` を定期実行する
+2. `ScreenRingBuffer` に 3 秒ごと 5 枚保存する
+3. キーAの短押しで 1 枚、長押しで 5 枚を Gemini へ送る
 
 ### Phase 5
 
-1. VTube Studio認証
-2. emotion→hotkey mapping
-3. playback_startで表情変更
-4. playback_stopでneutralへ戻す
+認証と emotion から hotkey への対応は完了扱い。`python -m aituber.demo --vtube`（§6.6、§6.7）。
+
+未接続。
+
+1. `playback_start` で表情を変える
+2. `playback_stop` で neutral に戻す
 
 ---
 
