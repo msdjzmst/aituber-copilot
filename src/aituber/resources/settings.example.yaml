@@ -1,0 +1,185 @@
+app:
+  stream_id: "local-test"
+  language: "ja"
+  log_level: "INFO"
+
+audio:
+  # null で sounddevice の default 入力。 BlackHole 等の loopback デバイスは self-feedback
+  # の原因になるので、 物理マイク (内蔵 / USB) を選ぶことを推奨。
+  # 起動時のログから device 番号を確認して数値を入れる (3 = nuroum V11、 16kHz native).
+  host_mic_device: 3
+  aituber_output_device: null
+  sample_rate: 48000
+  gemini_input_rate: 16000
+  vad:
+    # Phase 2.4: false で Phase 2.3 と完全互換 (キーボード REPL のみで動作).
+    enabled: true
+    # silero | energy. silero は vad extras (silero-vad + torch) 必須.
+    # ImportError 時は WARN ログ + energy に自動フォールバックするので、 vad extras 未
+    # インストール環境でも demo は graceful に起動継続する.
+    provider: "silero"
+    # silero=0.55 (確率), energy=0.018 (RMS) が default. 単位が違うので provider 切替時は要再調整.
+    # 環境ノイズが多い / close-mic で誤発火するなら 0.7 まで上げる選択肢あり.
+    threshold: 0.55
+    min_speech_ms: 120
+    # 確認窓: この時間連続発話で AI 中断確定. 短い咳・ノイズで誤中断しない値.
+    interrupt_min_speech_ms: 180
+    # PLAYBACK_END から この時間は AI 発話扱い (self-feedback ガード).
+    # AI 自分の声が BlackHole 経由でマイクループしても interrupt しない.
+    interrupt_hangover_ms: 200
+    post_silence_ms: 350
+
+tts:
+  # primary: 通常使う engine (aivis_cloud | aivis_local | voicevox | coeiroink | dummy)
+  primary: "aivis_local"
+  # fallback_order: primary が失敗 / 0 byte を返した時に順次試す engine リスト.
+  # 末尾の dummy は最終保険 (無音 bytes だが発話プロセスを止めない). 外すと全 engine 落ち時に exit する.
+  fallback_order:
+    - "voicevox"
+    - "coeiroink"
+    - "dummy"
+  max_chars_per_chunk: 45
+  flush_idle_ms: 300
+  first_chunk_min_chars: 12
+  first_chunk_max_chars: 30
+  voice:
+    # Aivis Cloud API: set env AIVIS_CLOUD_API_KEY or AIVIS_API_KEY.
+    aivis_cloud_model_uuid: null
+    aivis_cloud_base_url: "https://api.aivis-project.com/v1"
+    aivis_cloud_output_format: "wav"  # ライブ再生は PCM WAV。 ファイル書き出しの tts_probe は mp3 のままでよい
+    aivis_cloud_stream: true
+    aivis_local_base_url: "http://127.0.0.1:10101"
+    aivis_local_speaker_id: 888753760
+    speed_scale: 1.3  # AivisSpeech / VOICEVOX speedScale (1.0=normal, max 1.5)
+    pre_phoneme_length: 0.0   # 文頭の無音 (秒). 0 で詰める. AivisSpeech 標準は 0.1
+    post_phoneme_length: 0.0  # 文末の無音 (秒). チャンク連結時のギャップを消すため 0 推奨
+    voicevox_base_url: "http://127.0.0.1:50021"
+    voicevox_speaker_id: 3
+    coeiroink_base_url: "http://127.0.0.1:50032"
+    coeiroink_speaker_uuid: "3c37646f-3881-5374-2a83-149267990abc"
+    coeiroink_style_id: 0
+
+filler:
+  # Phase 2.3: 起動時に各 clip の text を TTS で pre-render してメモリに常駐.
+  # turn 開始後に LLM first token が min_expected_latency_ms を超えたら、 pre-rendered
+  # フィラー音声を再生して「死んだ間」 を消す. false にすると Phase 2.2 までと完全互換.
+  enabled: true
+  library_path: "assets/fillers/fillers.example.json"
+  min_expected_latency_ms: 700
+  global_cooldown_sec: 20
+  # Phase 2.4: ホスト沈黙が この秒数 続いたら idle filler を発火 (turn idle 時のみ).
+  # audio.vad.enabled=true + filler.enabled=true の両方で初めて経路が走る.
+  idle_silence_sec: 8
+  answer_gap_ms: 100  # Phase 2.3 では未使用
+
+gemini:
+  model: "gemini-3.1-flash-live-preview"
+  thinking_level: "minimal"
+  response_mode_probe: true
+  preferred_output_mode: "auto"   # auto | direct_text | output_transcription | fallback_text
+  use_output_audio_transcription: true
+  reconnect:
+    enabled: true
+    max_retries: 10
+  screen:
+    send_mode: "on_demand"
+    jpeg_quality: 70
+
+local_llm:
+  provider: "ollama"   # ollama (ローカル) | xai (Grok。下の xai セクションと環境変数 XAI_API_KEY を使う)
+  base_url: "http://127.0.0.1:11434"
+  model: "qwen3.5:4b"
+  timeout_sec: 30  # e2b は 4b より重いので長めに
+  think: false  # gemma4/qwen3 等の thinking mode を無効化(リアルタイム会話用、~4秒の遅延を消す)
+  temperature: 0.2
+
+xai:
+  # local_llm.provider: "xai" または vision.provider: "xai" のときに使う (Grok)。
+  # API キーは環境変数 XAI_API_KEY から読む。 ここには書かない。
+  base_url: "https://api.x.ai/v1"
+  model: "grok-4.20-non-reasoning"   # 生配信の掛け合いは初手の速さが大事なので推論なしのモデル
+  timeout_sec: 30
+
+youtube:
+  # Phase 3.1: YouTube Live Chat ingest + AI 応答
+  # default OFF。 smoke 確認後 true で配信運用、 または `--youtube` CLI で起動時 ON.
+  enabled: false
+  api_key: ""                      # 空のまま。 YOUTUBE_API_KEY が優先 (このファイルに鍵を書かない)
+  video_id: ""                     # 動画 ID (URL の ?v=XXX 部分、 必須)
+                                   # 起動時に liveStreamingDetails.activeLiveChatId を resolve.
+                                   # 配信開始 5 分前から resolve 試行 (30s × 10 回 retry).
+  live_chat_id: ""                 # 通常空。 手動指定は YOUTUBE_LIVE_CHAT_ID が YAML より優先。
+  max_results: 200                 # 1 ページあたりのコメ取得数 (上限 2000、 quota 節約のため小さめ).
+  poll_interval_min_sec: 5.0       # polling 最小間隔 (= max(api_pollingIntervalMillis, この値)).
+                                   # 8h 配信は quota 枯渇するので 4h まで (README quota 表参照).
+  max_queue_size: 5                # コメキュー上限。 超えたら古いコメから drop + WARN.
+  max_chars: 200                   # この文字数を超えるコメは filter で除外.
+  excluded_channel_ids: []         # 自分やホスト の channel_id を入れて除外 (list 型、 複数可).
+                                   # ["UCxxx...", "UCyyy..."] のように文字列のリストで指定.
+  comment_silence_sec: 0.5         # ホストがこの秒数以上沈黙したらコメ発火 (息継ぎ瞬間に拾わない).
+  comment_cooldown_sec: 5.0        # コメ reply 完了からこの秒数は次コメ発火しない.
+  comment_filler_enabled: false    # コメ reply にも filler を付けるか (default false、 LLM 速ければ不要).
+  comment_prompt_first_seen: |
+    視聴者の {viewer_name} さんから初コメントです:
+    「{comment_text}」
+    名前を呼んで親しみやすく 1〜2 文 (合計 30〜60 文字) で返答してください。
+  comment_prompt_returning: |
+    視聴者からのコメント:
+    「{comment_text}」
+    自然に 1〜2 文 (合計 30〜60 文字) で応答してください。 名前は呼ばなくて OK。
+
+screen:
+  # Phase 2.5: 画面キャプチャ on/off. mss + Pillow が core deps なので vision で使える.
+  # macOS は初回 grab 時に Screen Recording permission を要求する (Allow しないと黒画面 JPEG).
+  enabled: true
+  interval_sec: 3      # Phase 4+ ring buffer 用、 Phase 2.5 では未使用
+  buffer_size: 5       # 同上
+  jpeg_quality: 70     # 50-85 推奨。 70 で 4K → ~300KB
+  # 0 = 全モニタ仮想合成、 1 = primary、 2.. = secondary。 macOS Retina は論理解像度.
+  # 起動時 [INFO] mss monitors: ... を出すので、 そこで実際の index を確認.
+  # デュアルモニタで OBS / VTS が secondary 表示の時、 1 だとメイン画面 (IDE 等) を撮る.
+  monitor_index: 1
+
+vision:
+  # Phase 2.5: 画面キャプチャ + vision LLM コメント
+  # default OFF。 smoke 確認後 true で配信運用、 または `--vision` CLI で起動時 ON.
+  enabled: false
+  provider: "ollama"   # ollama | xai。 省略時は local_llm.provider と同じ
+  # vision capability 必須 (`ollama show <model>` の Capabilities に vision が含まれること).
+  # 既存 qwen3.5:4b は vision 対応済 (確認済 2026-04-29).
+  model: "qwen3.5:4b"
+  base_url: "http://127.0.0.1:11434"   # 通常 local_llm と同じ
+  timeout_sec: 30      # vision 推論は text 8s より長め、 30s 推奨
+  silence_sec: 16      # ホスト沈黙が この秒数 で vision コメント発火 (idle filler 8s より長い)
+  cooldown_sec: 60     # vision 発火後 この秒数 は再発火しない
+  prompt: |
+    あなたは VTuber の AI 配信パートナーです。 視聴者向けにカジュアルな日本語で、
+    画面に映っているものについて 1〜2 文 (合計 30〜60 文字) で観察コメントしてください。
+    コードや UI の細部は無視し、 視聴者がパッと見て楽しい話題のみ拾ってください。
+    タグや記号は使わず、 自然な話し言葉で。
+
+memory:
+  db_path: "./data/aituber.sqlite"
+  active_memory_size: 5
+  opening_mode_minutes: 10
+  long_time_no_see_days: 30
+
+comedy:
+  enabled: true
+  default_mode: "assist"
+  running_gag_cooldown_sec: 600
+  max_gag_uses_per_stream: 3
+
+vtube:
+  enabled: false
+  websocket_url: "ws://localhost:8001"
+  plugin_name: "AItuber Controller"
+  developer: "local"
+  token_path: "./data/vtube_studio_token.txt"
+  auth_timeout_sec: 30  # token request タイムアウト (VTS UI で Allow を押すまでの猶予)
+  emotion_hotkeys:  # キーは LLM が出すラベル、 値は VTS の実 hotkey ID (起動時のログから合わせる)
+    happy: "happy"
+    surprised: "surprised"
+    thinking: "thinking"
+    apology: "apology"
+  emotion_cooldown_sec: 3  # 同じ emotion を再 trigger するまでの最短秒数 (連発抑止)

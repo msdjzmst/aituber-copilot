@@ -39,6 +39,8 @@ Thumbs.db
 !.env.example
 config/settings.local.yaml
 config/settings.local.yml
+config/settings.yaml
+config/settings.yml
 
 # Project runtime data
 data/

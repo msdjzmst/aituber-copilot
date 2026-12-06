@@ -4,6 +4,8 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 
+from aituber.audio.player import is_playable_pcm_wav
+
 from .base import TTSClient, TTSRequest
 
 log = logging.getLogger(__name__)
@@ -72,6 +74,15 @@ class TTSRouter:
                     f", falling back to {next_name}" if next_name else "",
                 )
                 last_error = RuntimeError(f"{client.name} returned 0 bytes")
+                continue
+            joined = b"".join(buffered)
+            if not is_playable_pcm_wav(joined):
+                log.warning(
+                    "[WARN] TTS %s returned non-PCM audio%s",
+                    client.name,
+                    f", falling back to {next_name}" if next_name else "",
+                )
+                last_error = RuntimeError(f"{client.name} returned non-PCM audio")
                 continue
             self.last_used_client_name = client.name
             for b in buffered:

@@ -46,7 +46,7 @@ tts:
     # Aivis Cloud API: set env AIVIS_CLOUD_API_KEY or AIVIS_API_KEY.
     aivis_cloud_model_uuid: null
     aivis_cloud_base_url: "https://api.aivis-project.com/v1"
-    aivis_cloud_output_format: "mp3"
+    aivis_cloud_output_format: "wav"  # ライブ再生は PCM WAV。 ファイル書き出しの tts_probe は mp3 のままでよい
     aivis_cloud_stream: true
     aivis_local_base_url: "http://127.0.0.1:10101"
     aivis_local_speaker_id: 888753760
@@ -104,12 +104,11 @@ youtube:
   # Phase 3.1: YouTube Live Chat ingest + AI 応答
   # default OFF。 smoke 確認後 true で配信運用、 または `--youtube` CLI で起動時 ON.
   enabled: false
-  api_key: ""                      # YouTube Data API v3 key (必須)
+  api_key: ""                      # 空のまま。 YOUTUBE_API_KEY が優先 (このファイルに鍵を書かない)
   video_id: ""                     # 動画 ID (URL の ?v=XXX 部分、 必須)
                                    # 起動時に liveStreamingDetails.activeLiveChatId を resolve.
                                    # 配信開始 5 分前から resolve 試行 (30s × 10 回 retry).
-  live_chat_id: ""                 # video_id から自動 resolve するので通常空のまま.
-                                   # 手動指定する場合のみ書く (video_id より優先).
+  live_chat_id: ""                 # 通常空。 手動指定は YOUTUBE_LIVE_CHAT_ID が YAML より優先。
   max_results: 200                 # 1 ページあたりのコメ取得数 (上限 2000、 quota 節約のため小さめ).
   poll_interval_min_sec: 5.0       # polling 最小間隔 (= max(api_pollingIntervalMillis, この値)).
                                    # 8h 配信は quota 枯渇するので 4h まで (README quota 表参照).

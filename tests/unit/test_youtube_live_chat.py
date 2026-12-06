@@ -159,6 +159,69 @@ async def test_comments_410_raises_live_chat_ended() -> None:
                 pass
 
 
+class _UrlLeakingResp:
+    """Mimic aiohttp: raise_for_status() puts the request URL, query included, in the error."""
+
+    def __init__(self, api_key: str) -> None:
+        self.status = 403
+        self.reason = "Forbidden"
+        self._api_key = api_key
+
+    async def __aenter__(self) -> "_UrlLeakingResp":
+        return self
+
+    async def __aexit__(self, *args: Any) -> None:
+        return None
+
+    def raise_for_status(self) -> None:
+        raise RuntimeError(
+            "403, message='Forbidden', "
+            f"url='https://www.googleapis.com/youtube/v3/videos?key={self._api_key}'"
+        )
+
+
+class _UrlLeakingSession:
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self._key = ""
+
+    async def close(self) -> None:
+        return None
+
+    def get(self, url: str, *, params: dict[str, Any] | None = None, **kwargs: Any) -> _UrlLeakingResp:
+        key = str((params or {}).get("key", ""))
+        return _UrlLeakingResp(key)
+
+
+async def test_resolve_http_error_omits_api_key() -> None:
+    """A failed videos.list call must surface status and reason only.
+
+    aiohttp's ClientResponseError string includes the request URL. The API key
+    is a query parameter, so logging that exception publishes the key.
+    """
+    key = "SUPERSECRET_YT_KEY"
+    with pytest.raises(Exception) as exc_info:
+        await resolve_live_chat_id_from_video(key, "VIDEO_ID", session=_UrlLeakingSession())
+    message = str(exc_info.value)
+    assert key not in message
+    assert "403" in message
+    assert "Forbidden" in message
+
+
+def test_youtube_secrets_prefer_env_over_yaml(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Env vars win when set. A blank env var leaves the YAML value in place."""
+    from aituber.comments.youtube_stream import credential_from_env
+
+    monkeypatch.setenv("YOUTUBE_API_KEY", "from-env")
+    monkeypatch.setenv("YOUTUBE_LIVE_CHAT_ID", "chat-from-env")
+    assert credential_from_env("from-yaml", "YOUTUBE_API_KEY") == "from-env"
+    assert credential_from_env("yaml-chat", "YOUTUBE_LIVE_CHAT_ID") == "chat-from-env"
+
+    monkeypatch.setenv("YOUTUBE_API_KEY", "")
+    assert credential_from_env("from-yaml", "YOUTUBE_API_KEY") == "from-yaml"
+    monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
+    assert credential_from_env("from-yaml", "YOUTUBE_API_KEY") == "from-yaml"
+
+
 async def test_comments_403_quota_raises_quota_exceeded() -> None:
     _setup(
         _FakeResp(

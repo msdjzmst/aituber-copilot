@@ -271,11 +271,25 @@ python -S -c "import sys; sys.path.append('/opt/pyvenv/lib/python3.13/site-packa
 
 ## 6. 設定
 
-`config/settings.example.yaml` をコピーして使います。
+リポジトリで作業するときは、例の設定をコピーします。
 
 ```bash
 cp config/settings.example.yaml config/settings.yaml
 ```
+
+`config/settings.yaml` は git の対象外です。 API キーはここに書かず、環境変数を使います。
+
+wheel だけを入れたディレクトリには `config/` がありません。 `--config` を省略すると、パッケージに入っている既定の設定を読みます。 パスを渡して、そのファイルが無いときはエラーで止まります。
+
+設定を編集するときは、パッケージからコピーしてそのパスを渡します。
+
+```bash
+mkdir -p config
+python -c 'import importlib.resources; from pathlib import Path; Path("config/settings.yaml").write_text(importlib.resources.files("aituber.resources").joinpath("settings.example.yaml").read_text(encoding="utf-8"), encoding="utf-8")'
+aituber-copilot --config config/settings.yaml --init-db
+```
+
+フィラーの文面を変えない場合、JSON のコピーは不要です。 設定の `filler.library_path` が既定のままで、そのファイルが無いときは、パッケージ内の JSON を使います。
 
 重要設定。
 
@@ -861,12 +875,14 @@ priority logic / running_gags cooldown は Phase 3.3 で拡張。
 
 ### 設定 (`config/settings.example.yaml` の `youtube.*`)
 
+API キーと live chat id は環境変数が YAML より優先されます。 `YOUTUBE_API_KEY` と `YOUTUBE_LIVE_CHAT_ID` を export し、鍵は `config/settings.yaml` に書かないでください。 そのファイルは git の対象外です。
+
 ```yaml
 youtube:
   enabled: false
-  api_key: ""
+  api_key: ""                      # 空のまま。 YOUTUBE_API_KEY を使う
   video_id: ""                     # URL の ?v=XXX 部分
-  live_chat_id: ""                 # 通常空 (video_id から自動 resolve)
+  live_chat_id: ""                 # 通常空 (video_id から自動 resolve。 手動時は YOUTUBE_LIVE_CHAT_ID)
   max_results: 200
   poll_interval_min_sec: 5.0
   max_queue_size: 5

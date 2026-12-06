@@ -27,7 +27,7 @@ class AivisCloudClient:
         model_uuid: str | None = None,
         base_url: str = "https://api.aivis-project.com/v1",
         timeout_sec: float = 20,
-        output_format: str = "mp3",
+        output_format: str = "wav",
         stream: bool = True,
         chunk_size: int = 4096,
     ) -> None:
@@ -81,7 +81,7 @@ class AivisCloudClient:
     async def synthesize_stream(self, req: TTSRequest) -> AsyncIterator[bytes]:
         await self.warmup()
         payload = self.build_payload(req)
-        accept = "audio/mpeg" if str(payload.get("output_format", "mp3")).lower() == "mp3" else "audio/wav"
+        accept = "audio/mpeg" if str(payload.get("output_format", "wav")).lower() == "mp3" else "audio/wav"
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
