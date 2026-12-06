@@ -74,6 +74,16 @@ class ViewersRepo:
             """,
             (stream_id, viewer_id, comment_at, comment_at, now_iso()),
         )
+        # Keep the denormalized counter aligned with distinct attendance rows.
+        streams_cur = await self.conn.execute(
+            "SELECT COUNT(*) AS c FROM viewer_stream_attendance WHERE viewer_id = ?",
+            (viewer_id,),
+        )
+        total_streams_seen = int((await streams_cur.fetchone())["c"])
+        await self.conn.execute(
+            "UPDATE viewer_profiles SET total_streams_seen=?, updated_at=? WHERE viewer_id=?",
+            (total_streams_seen, now_iso(), viewer_id),
+        )
         await self.conn.commit()
         return GreetingDecision(greeting_type=greeting_type, line=self._line(display_name, greeting_type))
 
